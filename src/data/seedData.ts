@@ -3,7 +3,7 @@ import { FinancialState } from '@/types/finance';
 // Datos de ejemplo genéricos (puedes editarlos o importar tu respaldo JSON privado)
 export const INITIAL_FINANCIAL_STATE: FinancialState = {
   appTitle: 'MI FINANZA',
-  theme: 'dark',
+  theme: 'light',
   targetMonthlyBuffer: 800000,
   incomes: {
     salary: 3500000,
@@ -108,6 +108,73 @@ export const INITIAL_FINANCIAL_STATE: FinancialState = {
       currentInstallment: 3,
       interestRateMv: 2.1,
       remainingBalance: 225000,
+    },
+  ],
+  activeCardId: 'card-nu-1',
+  cards: [
+    {
+      id: 'card-nu-1',
+      bankId: 'nu',
+      bankName: 'Nu Colombia',
+      alias: 'Nu Crédito',
+      last4: '4092',
+      cutDay: 15,
+      payDay: 4,
+      minimumPayment: 550000,
+      totalDebt: 705000,
+      creditLimit: 5000000,
+      statements: [
+        {
+          monthName: 'Diciembre 2026',
+          cutDate: 'Corte 15 Nov 2026',
+          payDate: 'Pagar antes del 4 Dic 2026',
+          minimumPayment: 550000,
+          isEstimated: false,
+        },
+        {
+          monthName: 'Enero 2027',
+          cutDate: 'Corte 15 Dic 2026',
+          payDate: 'Pagar antes del 4 Ene 2027',
+          minimumPayment: 420000,
+          isEstimated: true,
+        },
+        {
+          monthName: 'Febrero 2027',
+          cutDate: 'Corte 15 Ene 2027',
+          payDate: 'Pagar antes del 4 Feb 2027',
+          minimumPayment: 250000,
+          isEstimated: true,
+        },
+      ],
+      purchases: [
+        {
+          id: 'nu-demo-1',
+          merchant: 'Comercio Demo A',
+          monthlyAmount: 150000,
+          totalInstallments: 4,
+          currentInstallment: 2,
+          interestRateMv: 0,
+          remainingBalance: 300000,
+        },
+        {
+          id: 'nu-demo-2',
+          merchant: 'Tienda Online Demo',
+          monthlyAmount: 45000,
+          totalInstallments: 6,
+          currentInstallment: 2,
+          interestRateMv: 0,
+          remainingBalance: 180000,
+        },
+        {
+          id: 'nu-demo-3',
+          merchant: 'Compra Internacional Demo',
+          monthlyAmount: 25000,
+          totalInstallments: 12,
+          currentInstallment: 3,
+          interestRateMv: 2.1,
+          remainingBalance: 225000,
+        },
+      ],
     },
   ],
 };

@@ -8,6 +8,7 @@ import {
   generateIPhoneNotesFormat,
   calculateInstallmentPayment,
   simulateCustomExpense,
+  getConsolidatedCards,
 } from './financialEngine';
 
 describe('Auditor y Motor Financiero', () => {
@@ -111,5 +112,35 @@ describe('Auditor y Motor Financiero', () => {
     const notesTxt = generateIPhoneNotesFormat(INITIAL_FINANCIAL_STATE);
     expect(notesTxt).toContain('PENDIENTES FINANCIEROS');
     expect(notesTxt).toContain('- [ ]');
+  });
+
+  it('Consolida pagos mínimos de múltiples bancos y migra JSON sin cards[]', () => {
+    const legacyState = { ...INITIAL_FINANCIAL_STATE, cards: undefined };
+    const migrated = getConsolidatedCards(legacyState);
+    expect(migrated).toHaveLength(1);
+    expect(migrated[0].minimumPayment).toBe(550000);
+
+    const multiCardState = {
+      ...INITIAL_FINANCIAL_STATE,
+      cards: [
+        ...(INITIAL_FINANCIAL_STATE.cards || []),
+        {
+          id: 'card-bc-2',
+          bankId: 'bancolombia' as const,
+          bankName: 'Bancolombia',
+          alias: 'Visa Clásica',
+          last4: '8821',
+          cutDay: 20,
+          payDay: 10,
+          minimumPayment: 250000,
+          totalDebt: 500000,
+          purchases: [],
+          statements: [],
+        },
+      ],
+    };
+
+    const res = calculateCurrentMonth(multiCardState);
+    expect(res.nuPayment).toBe(800000); // 550.000 + 250.000
   });
 });

@@ -2,7 +2,7 @@
 
 import React, { useState, useId } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { formatCop, simulateCustomExpense, calculateInstallmentPayment } from '@/domain/financialEngine';
+import { formatCop, simulateCustomExpense, calculateInstallmentPayment, getConsolidatedCards } from '@/domain/financialEngine';
 import {
   Plus,
   Trash2,
@@ -54,11 +54,15 @@ export function SimuladorGastos() {
   const [isSavedNotice, setIsSavedNotice] = useState(false);
 
   const amount = Math.max(0, parseFloat(amountStr) || 0);
+  const cards = getConsolidatedCards(state);
+  const activeCard = cards.find((c) => c.id === state.activeCardId) || cards[0];
+  const cutDay = activeCard?.cutDay || 15;
+  const payDay = activeCard?.payDay || 4;
 
-  // Regla de corte Nu: Si se compra hasta el día 15, entra al extracto del mes en curso; si es del 16+, entra al siguiente
-  const nuStatementTarget = purchaseDay <= 15
-    ? { statement: 'Extracto Diciembre 2026', payDate: '4 de Diciembre 2026', note: 'Entra en el corte del 15 de Noviembre' }
-    : { statement: 'Extracto Enero 2027', payDate: '4 de Enero 2027', note: 'Corte después del 15 Nov -> ¡Ganas hasta 45 días de financiación!' };
+  // Regla de corte de la tarjeta seleccionada
+  const nuStatementTarget = purchaseDay <= cutDay
+    ? { statement: `Próximo extracto (${activeCard?.alias || 'Tarjeta'})`, payDate: `Día ${payDay} del mes siguiente`, note: `Entra en el corte del día ${cutDay}` }
+    : { statement: `Extracto subsiguiente (${activeCard?.alias || 'Tarjeta'})`, payDate: `Día ${payDay} del mes subsiguiente`, note: `Después del corte ${cutDay}: hasta ~45 días antes del primer pago` };
 
   const simulation = simulateCustomExpense(state, {
     name,
@@ -250,13 +254,13 @@ export function SimuladorGastos() {
                   onClick={() => handleSelectVehicle('NU')}
                   className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
                     paymentVehicle === 'NU'
-                      ? 'bg-[#820ad1]/20 border-[#820ad1] text-white shadow-sm'
+                      ? 'bg-[var(--accent-blue-soft)] border-[var(--accent-blue)] text-[var(--accent-blue)] shadow-sm'
                       : 'bg-[var(--surface-sunken)] border-[var(--border-primary)] text-[var(--text-secondary)]'
                   }`}
                 >
-                  <CreditCard className="w-4 h-4 text-[#a855f7]" />
-                  <span className="text-xs font-semibold">Tarjeta Nu</span>
-                  <span className="text-[10px] font-mono text-purple-300">Corte 15 / Pago 4</span>
+                  <CreditCard className="w-4 h-4 text-[var(--accent-blue)]" />
+                  <span className="text-xs font-semibold truncate max-w-full">{activeCard?.alias || 'Tarjeta'}</span>
+                  <span className="text-[10px] font-mono opacity-80">Corte {cutDay} / Pago {payDay}</span>
                 </button>
 
                 <button
@@ -278,25 +282,25 @@ export function SimuladorGastos() {
                   onClick={() => handleSelectVehicle('DEBITO')}
                   className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
                     paymentVehicle === 'DEBITO'
-                      ? 'bg-[#00F5A0]/20 border-[#00F5A0] text-[#00F5A0] shadow-sm'
+                      ? 'bg-[var(--accent-teal)]/20 border-[var(--accent-teal)] text-[var(--accent-teal)] shadow-sm'
                       : 'bg-[var(--surface-sunken)] border-[var(--border-primary)] text-[var(--text-secondary)]'
                   }`}
                 >
-                  <Calendar className="w-4 h-4 text-[#00F5A0]" />
+                  <Calendar className="w-4 h-4 text-[var(--accent-teal)]" />
                   <span className="text-xs font-semibold">Efectivo / 1 Cuota</span>
                   <span className="text-[10px] font-mono">Sin interés (0%)</span>
                 </button>
               </div>
             </div>
 
-            {/* Si es Tarjeta Nu: Selector de Día de Compra con Regla de Corte 15 */}
+            {/* Selector de Día de Compra según Corte de la Tarjeta */}
             {paymentVehicle === 'NU' && (
-              <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[#820ad1]/30 space-y-2">
+              <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2">
                 <div className="flex items-center justify-between">
                   <label htmlFor={dayInputId} className="text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] font-medium">
-                    Día del mes en que realizas la compra:
+                    Día del mes de la compra:
                   </label>
-                  <span className="text-xs font-mono font-bold text-[#a855f7] bg-[#820ad1]/20 px-2 py-0.5 rounded-md">
+                  <span className="text-xs font-mono font-bold text-[var(--accent-blue)] bg-[var(--accent-blue-soft)] px-2 py-0.5 rounded-md">
                     Día {purchaseDay}
                   </span>
                 </div>
@@ -308,17 +312,17 @@ export function SimuladorGastos() {
                   max="31"
                   value={purchaseDay}
                   onChange={(e) => setPurchaseDay(parseInt(e.target.value) || 1)}
-                  className="w-full accent-[#820ad1] cursor-pointer"
+                  className="w-full accent-[var(--accent-blue)] cursor-pointer"
                 />
 
                 <div className="flex items-center justify-between text-[11px] font-mono pt-1 text-[var(--text-secondary)]">
                   <span>Día 1</span>
-                  <span className="text-xs text-[#a855f7] font-bold">Corte día 15</span>
+                  <span className="text-xs text-[var(--accent-blue)] font-bold">Corte día {cutDay}</span>
                   <span>Día 31</span>
                 </div>
 
                 <div className="mt-2 text-xs p-2.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] flex items-start gap-2">
-                  <Clock className="w-4 h-4 text-[#a855f7] shrink-0 mt-0.5" />
+                  <Clock className="w-4 h-4 text-[var(--accent-blue)] shrink-0 mt-0.5" />
                   <div>
                     <span className="font-semibold text-[var(--text-primary)]">{nuStatementTarget.statement}</span>
                     <span className="text-[var(--text-secondary)] block text-[11px]">
@@ -406,7 +410,7 @@ export function SimuladorGastos() {
             <div className="pt-2 flex items-center justify-between">
               <div>
                 {isSavedNotice && (
-                  <span className="text-[#00F5A0] text-xs flex items-center gap-1.5 font-semibold">
+                  <span className="text-[var(--accent-teal)] text-xs flex items-center gap-1.5 font-semibold">
                     <CheckCircle2 className="w-4 h-4" />
                     ¡Gasto registrado en tu plan financiero!
                   </span>
@@ -459,14 +463,14 @@ export function SimuladorGastos() {
               {/* Veredicto de Liquidez del Asesor */}
               <div className={`p-4 rounded-2xl border ${
                 simulation.impactNov.meetsGoal
-                  ? 'bg-[var(--accent-teal-soft)] border-[#00F5A0]/30 text-[#00F5A0]'
-                  : 'bg-[var(--accent-rose-soft)] border-[#FF3366]/30 text-[#FF3366]'
+                  ? 'bg-[var(--accent-teal-soft)] border-[var(--accent-teal)]/30 text-[var(--accent-teal)]'
+                  : 'bg-[var(--accent-rose-soft)] border-[var(--accent-rose)]/30 text-[var(--accent-rose)]'
               }`}>
                 <div className="flex items-center gap-2 mb-1">
                   {simulation.impactNov.meetsGoal ? (
-                    <ShieldCheck className="w-4 h-4 text-[#00F5A0]" />
+                    <ShieldCheck className="w-4 h-4 text-[var(--accent-teal)]" />
                   ) : (
-                    <AlertTriangle className="w-4 h-4 text-[#FF3366]" />
+                    <AlertTriangle className="w-4 h-4 text-[var(--accent-rose)]" />
                   )}
                   <span className="text-xs font-bold uppercase tracking-wider font-mono">
                     {simulation.impactNov.meetsGoal ? 'Decisión Financiera Viable' : 'Riesgo de Liquidez'}
@@ -499,7 +503,7 @@ export function SimuladorGastos() {
                     >
                       <div className="flex items-center justify-between mb-0.5">
                         <span className="text-xs font-bold text-[var(--text-primary)]">{c.cuotas === 1 ? '1 Cuota' : `${c.cuotas} Cuotas`}</span>
-                        {c.interest === 0 && <span className="text-[9px] font-mono text-[#00F5A0]">0% int</span>}
+                        {c.interest === 0 && <span className="text-[9px] font-mono text-[var(--accent-teal)]">0% int</span>}
                       </div>
                       <span className="text-xs font-mono font-semibold text-[var(--text-primary)] block">
                         {formatCop(c.monthly)}/m
@@ -553,7 +557,7 @@ export function SimuladorGastos() {
                           <span className="font-bold text-[var(--text-primary)] block">
                             {formatCop(simulation.monthlyPayment)}
                           </span>
-                          <span className="text-[9px] text-[#00F5A0] font-semibold">✓ $800k OK</span>
+                          <span className="text-[9px] text-[var(--accent-teal)] font-semibold">✓ $800k OK</span>
                         </div>
                       </div>
                     );
@@ -581,7 +585,7 @@ export function SimuladorGastos() {
                       <button
                         type="button"
                         onClick={() => deleteCustomSpecialExpense(exp.id)}
-                        className="text-[var(--text-tertiary)] hover:text-[#FF3366] transition-colors p-1"
+                        className="text-[var(--text-tertiary)] hover:text-[var(--accent-rose)] transition-colors p-1"
                         title="Eliminar gasto"
                       >
                         <Trash2 className="w-4 h-4" />

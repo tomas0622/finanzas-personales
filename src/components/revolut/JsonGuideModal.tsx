@@ -244,7 +244,7 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
                 onClick={handleCopyPrompt}
                 className="h-[42px] px-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 shadow-sm"
               >
-                {copiedPrompt ? <Check className="w-4 h-4 text-[#00F5A0]" /> : <Copy className="w-4 h-4" />}
+                {copiedPrompt ? <Check className="w-4 h-4 text-[var(--accent-teal)]" /> : <Copy className="w-4 h-4" />}
                 <span>{copiedPrompt ? '¡Prompt Copiado!' : 'Copiar Prompt para AI'}</span>
               </button>
 
@@ -290,8 +290,8 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
               <div
                 className={`p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 ${
                   validation.isValid
-                    ? 'bg-[var(--accent-teal-soft)] border-[#00F5A0]/40 text-[#00F5A0]'
-                    : 'bg-[var(--accent-rose-soft)] border-[#FF3366]/40 text-[#FF3366]'
+                    ? 'bg-[var(--accent-teal-soft)] border-[var(--accent-teal)]/40 text-[var(--accent-teal)]'
+                    : 'bg-[var(--accent-rose-soft)] border-[var(--accent-rose)]/40 text-[var(--accent-rose)]'
                 }`}
               >
                 {validation.isValid ? (
@@ -378,7 +378,7 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
                 onClick={handleCopySchema}
                 className="h-[42px] px-4 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs border border-[var(--border-primary)] transition-all flex items-center gap-1.5 ml-auto"
               >
-                {copiedSchema ? <Check className="w-3.5 h-3.5 text-[#00F5A0]" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedSchema ? <Check className="w-3.5 h-3.5 text-[var(--accent-teal)]" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedSchema ? 'Copiado' : 'Copiar ejemplo'}</span>
               </button>
             </div>
@@ -398,8 +398,8 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
           <div
             className={`p-3 rounded-xl text-xs font-medium border ${
               importFeedback.ok
-                ? 'bg-[var(--accent-teal-soft)] border-[#00F5A0]/40 text-[#00F5A0]'
-                : 'bg-[var(--accent-rose-soft)] border-[#FF3366]/40 text-[#FF3366]'
+                ? 'bg-[var(--accent-teal-soft)] border-[var(--accent-teal)]/40 text-[var(--accent-teal)]'
+                : 'bg-[var(--accent-rose-soft)] border-[var(--accent-rose)]/40 text-[var(--accent-rose)]'
             }`}
           >
             {importFeedback.msg}
@@ -407,7 +407,7 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
         )}
 
         <div className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)] pt-1 border-t border-[var(--border-primary)]">
-          <ShieldCheck className="w-4 h-4 text-[#00F5A0] shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-[var(--accent-teal)] shrink-0" />
           <span>Privacidad total: tus datos se validan y guardan exclusivamente en el almacenamiento local de tu dispositivo.</span>
         </div>
 

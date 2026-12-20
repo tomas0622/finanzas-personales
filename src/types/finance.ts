@@ -1,5 +1,21 @@
 export type PaymentMethod = 'CASH' | 'NU';
 export type ExpenseCategory = 'vivienda' | 'transporte' | 'servicios' | 'personal' | 'otros';
+export type BankId = 'nu' | 'bancolombia' | 'davivienda' | 'rappicard' | 'lulo' | 'bogota' | 'custom';
+
+export interface CreditCardAccount {
+  id: string;
+  bankId: BankId;
+  bankName: string;
+  alias: string;
+  last4: string;
+  cutDay: number;
+  payDay: number;
+  minimumPayment: number;
+  totalDebt: number;
+  creditLimit?: number;
+  purchases: CreditPurchase[];
+  statements: NuStatement[];
+}
 
 export interface FixedExpense {
   id: string;
@@ -113,4 +129,6 @@ export interface FinancialState {
   debts: DebtData;
   nuStatements: NuStatement[];
   nuCreditPurchases: CreditPurchase[];
+  cards?: CreditCardAccount[];
+  activeCardId?: string;
 }

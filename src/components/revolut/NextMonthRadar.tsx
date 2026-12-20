@@ -52,8 +52,8 @@ export function NextMonthRadar() {
         <span
           className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold border ${
             radar.isViable
-              ? 'bg-[var(--accent-teal-soft)] text-[#00F5A0] border-[#00F5A0]/40 shadow-sm'
-              : 'bg-[var(--accent-rose-soft)] text-[#FF3366] border-[#FF3366]/40 shadow-sm'
+              ? 'bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border-[var(--accent-teal)]/40 shadow-sm'
+              : 'bg-[var(--accent-rose-soft)] text-[var(--accent-rose)] border-[var(--accent-rose)]/40 shadow-sm'
           }`}
         >
           {radar.isViable ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
@@ -65,12 +65,12 @@ export function NextMonthRadar() {
       <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2">
         <div className="flex items-center justify-between">
           <p className="text-[11px] uppercase font-mono text-[var(--text-secondary)] tracking-wider flex items-center gap-1.5 font-medium">
-            <Sparkles className="w-3.5 h-3.5 text-[#00F5A0]" />
+            <Sparkles className="w-3.5 h-3.5 text-[var(--accent-teal)]" />
             Balance proyectado de Diciembre
           </p>
 
           {currentExtraSavings > 0 && (
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[#00F5A0] font-semibold border border-[#00F5A0]/30 flex items-center gap-1">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] font-semibold border border-[var(--accent-teal)]/30 flex items-center gap-1">
               <TrendingUp className="w-3 h-3" />
               +{formatCop(currentExtraSavings)} ahorrados
             </span>
@@ -82,7 +82,7 @@ export function NextMonthRadar() {
         </p>
 
         {currentExtraSavings > 0 && (
-          <p className="text-xs text-[#00F5A0] font-mono bg-[#00F5A0]/10 p-2.5 rounded-xl border border-[#00F5A0]/20 flex items-center justify-between">
+          <p className="text-xs text-[var(--accent-teal)] font-mono bg-[var(--accent-teal)]/10 p-2.5 rounded-xl border border-[var(--accent-teal)]/20 flex items-center justify-between">
             <span>
               ✓ <strong>Vas mejor de lo planeado:</strong> Tu excedente creció en {formatCop(currentExtraSavings)}
               {improvementPercent ? ` (+${improvementPercent}% vs plan base)` : ''}.
@@ -169,7 +169,7 @@ export function NextMonthRadar() {
                 <button
                   type="button"
                   onClick={handleApplyNovLeftover}
-                  className="px-3 py-1 rounded-full bg-[var(--accent-teal-soft)] border border-[#00F5A0]/30 text-[11px] font-mono text-[#00F5A0] font-semibold hover:opacity-90"
+                  className="px-3 py-1 rounded-full bg-[var(--accent-teal-soft)] border border-[var(--accent-teal)]/30 text-[11px] font-mono text-[var(--accent-teal)] font-semibold hover:opacity-90"
                 >
                   + Traer disponible Nov ({formatCop(current.pocketAvailable)})
                 </button>
@@ -193,7 +193,7 @@ export function NextMonthRadar() {
               <button
                 type="button"
                 onClick={handleApplyNovLeftover}
-                className="px-3 py-1 rounded-full bg-[var(--accent-teal-soft)] border border-[#00F5A0]/30 text-xs font-mono text-[#00F5A0] font-semibold hover:opacity-90 transition-all flex items-center gap-1.5"
+                className="px-3 py-1 rounded-full bg-[var(--accent-teal-soft)] border border-[var(--accent-teal)]/30 text-xs font-mono text-[var(--accent-teal)] font-semibold hover:opacity-90 transition-all flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Traer disponible de Noviembre ({formatCop(current.pocketAvailable)})</span>
@@ -207,7 +207,7 @@ export function NextMonthRadar() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
           <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Ingresos Dic</p>
-          <p className="text-base font-bold text-[#00F5A0] font-mono mt-0.5">
+          <p className="text-base font-bold text-[var(--accent-teal)] font-mono mt-0.5">
             {formatCop(radar.totalIncome)}
           </p>
           <p className="text-[10px] text-[var(--text-tertiary)]">
@@ -225,7 +225,7 @@ export function NextMonthRadar() {
 
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
           <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Paseo + Ropa</p>
-          <p className="text-base font-bold text-[#FFB703] font-mono mt-0.5">
+          <p className="text-base font-bold text-[var(--accent-amber)] font-mono mt-0.5">
             {formatCop(radar.specialEvents)}
           </p>
           <p className="text-[10px] text-[var(--text-tertiary)]">$1M Paseo + $298k Ropa</p>
@@ -233,7 +233,7 @@ export function NextMonthRadar() {
 
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
           <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Excedente Extra</p>
-          <p className="text-base font-bold text-[#00F5A0] font-mono mt-0.5">
+          <p className="text-base font-bold text-[var(--accent-teal)] font-mono mt-0.5">
             +{formatCop(radar.surplusForCellExtra)}
           </p>
           <p className="text-[10px] text-[var(--text-tertiary)]">Para liquidar Celular</p>
@@ -242,7 +242,7 @@ export function NextMonthRadar() {
 
       <div className="p-3 rounded-xl bg-[var(--surface-sunken)] text-[11px] text-[var(--text-secondary)] flex items-center justify-between font-mono">
         <span className="flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4 text-[#00F5A0]" />
+          <ShieldCheck className="w-4 h-4 text-[var(--accent-teal)]" />
           Bolsillo de $800.000 protegido
         </span>
         <span className="text-[var(--text-primary)] font-semibold">Garantizado</span>

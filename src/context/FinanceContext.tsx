@@ -8,9 +8,13 @@ import {
   ExpenseCategory,
   SpecialExpenseDynamic,
   LoadedStatement,
+  CreditCardAccount,
+  CreditPurchase,
+  DebtData,
 } from '@/types/finance';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from '@/domain/jsonValidator';
+import { getConsolidatedCards } from '@/domain/financialEngine';
 
 interface FinanceContextType {
   state: FinancialState;
@@ -28,6 +32,12 @@ interface FinanceContextType {
   deletePocketExpense: (id: string) => void;
   addLoadedStatement: (statement: LoadedStatement) => void;
   deleteLoadedStatement: (id: string) => void;
+  setActiveCard: (id: string) => void;
+  addCard: (card: Omit<CreditCardAccount, 'id'>) => void;
+  updateCard: (id: string, patch: Partial<CreditCardAccount>) => void;
+  deleteCard: (id: string) => void;
+  addCardPurchase: (cardId: string, purchase: Omit<CreditPurchase, 'id'>) => void;
+  updateDebts: (patch: Partial<DebtData>) => void;
   toggleTheme: () => void;
   updateAppTitle: (title: string) => void;
   updateTargetBuffer: (amount: number) => void;
@@ -40,28 +50,39 @@ interface FinanceContextType {
 
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'tomas_g_finanzas_state_v2';
-const THEME_STORAGE_KEY = 'tg_theme';
+const STORAGE_KEY = 'mi_finanza_state_v3';
+const LEGACY_STORAGE_KEY = 'tomas_g_finanzas_state_v2';
+const THEME_STORAGE_KEY = 'tg_theme_v3';
+
+function normalizeState(raw: Partial<FinancialState>, themeOverride?: 'dark' | 'light' | null): FinancialState {
+  const merged: FinancialState = {
+    ...INITIAL_FINANCIAL_STATE,
+    ...raw,
+    theme: themeOverride || raw.theme || 'light',
+    customSpecialExpenses: raw.customSpecialExpenses || [],
+    loadedStatements: raw.loadedStatements || [],
+  };
+  const cards = getConsolidatedCards(merged);
+  return {
+    ...merged,
+    cards,
+    activeCardId: merged.activeCardId && cards.some((c) => c.id === merged.activeCardId) ? merged.activeCardId : cards[0]?.id,
+  };
+}
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<FinancialState>(INITIAL_FINANCIAL_STATE);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Carga inicial desde LocalStorage
+  // Carga inicial desde LocalStorage (con migración de v2 a v3)
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) as 'dark' | 'light' | null;
 
       if (saved) {
         const parsed = JSON.parse(saved);
-        setState({
-          ...INITIAL_FINANCIAL_STATE,
-          ...parsed,
-          theme: savedTheme || parsed.theme || 'dark',
-          customSpecialExpenses: parsed.customSpecialExpenses || [],
-          loadedStatements: parsed.loadedStatements || [],
-        });
+        setState(normalizeState(parsed, savedTheme));
       } else if (savedTheme) {
         setState((prev) => ({ ...prev, theme: savedTheme }));
       }
@@ -288,18 +309,83 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     downloadAnchor.remove();
   }, [state]);
 
+  const setActiveCard = useCallback((id: string) => {
+    setState((prev) => ({ ...prev, activeCardId: id }));
+  }, []);
+
+  const addCard = useCallback((card: Omit<CreditCardAccount, 'id'>) => {
+    const newCard: CreditCardAccount = {
+      ...card,
+      id: `card-${Date.now()}`,
+    };
+    setState((prev) => {
+      const existing = getConsolidatedCards(prev);
+      return {
+        ...prev,
+        cards: [...existing, newCard],
+        activeCardId: newCard.id,
+      };
+    });
+  }, []);
+
+  const updateCard = useCallback((id: string, patch: Partial<CreditCardAccount>) => {
+    setState((prev) => {
+      const existing = getConsolidatedCards(prev);
+      return {
+        ...prev,
+        cards: existing.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+      };
+    });
+  }, []);
+
+  const deleteCard = useCallback((id: string) => {
+    setState((prev) => {
+      const existing = getConsolidatedCards(prev);
+      if (existing.length <= 1) return prev;
+      const filtered = existing.filter((c) => c.id !== id);
+      return {
+        ...prev,
+        cards: filtered,
+        activeCardId: prev.activeCardId === id ? filtered[0]?.id : prev.activeCardId,
+      };
+    });
+  }, []);
+
+  const addCardPurchase = useCallback((cardId: string, purchase: Omit<CreditPurchase, 'id'>) => {
+    const newPurchase: CreditPurchase = {
+      ...purchase,
+      id: `cp-${Date.now()}`,
+    };
+    setState((prev) => {
+      const existing = getConsolidatedCards(prev);
+      return {
+        ...prev,
+        cards: existing.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                purchases: [newPurchase, ...c.purchases],
+                totalDebt: c.totalDebt + newPurchase.remainingBalance,
+              }
+            : c
+        ),
+      };
+    });
+  }, []);
+
+  const updateDebts = useCallback((patch: Partial<DebtData>) => {
+    setState((prev) => ({
+      ...prev,
+      debts: { ...prev.debts, ...patch },
+    }));
+  }, []);
+
   const importJson = useCallback((jsonString: string): boolean => {
     const validation = validateFinancialJson(jsonString);
     if (!validation.isValid || !validation.parsed) {
       return false;
     }
-    const parsed = validation.parsed;
-    setState({
-      ...INITIAL_FINANCIAL_STATE,
-      ...parsed,
-      customSpecialExpenses: parsed.customSpecialExpenses || [],
-      loadedStatements: parsed.loadedStatements || [],
-    });
+    setState(normalizeState(validation.parsed));
     return true;
   }, []);
 
@@ -321,6 +407,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         deletePocketExpense,
         addLoadedStatement,
         deleteLoadedStatement,
+        setActiveCard,
+        addCard,
+        updateCard,
+        deleteCard,
+        addCardPurchase,
+        updateDebts,
         toggleTheme,
         updateAppTitle,
         updateTargetBuffer,

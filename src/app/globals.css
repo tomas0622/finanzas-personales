@@ -3,118 +3,136 @@
 @tailwind utilities;
 
 /* ═══════════════════════════════════════════════════
-   DARK MODE — Apple Wallet / Mercury Graphite & Mint
-   Sobrio, de alto contraste y sin gradientes genéricos
+   LIGHT MODE DEFAULT — Porcelana Solar (Apple Card / Wise)
+   Calma visual, claridad numérica y contraste > 15:1
    ═══════════════════════════════════════════════════ */
 
-.dark, :root {
-  color-scheme: dark;
-
-  /* ── Stage System ── */
-  --stage-hero: #090A0F;
-  --stage-primary: #090A0F;
-  --stage-secondary: #0E1017;
-  --stage-contrast: #F4F5F7;
-  --stage-contrast-soft: #FFFFFF;
-
-  /* ── Superficies ── */
-  --surface-base: #090A0F;
-  --surface-raised: #13151E;
-  --surface-sunken: #0D0F16;
-  --surface-card-bright: #1A1D29;
-  --surface-overlay: rgba(19, 21, 30, 0.96);
-
-  /* ── Bordes ── */
-  --border-primary: rgba(255, 255, 255, 0.10);
-  --border-secondary: rgba(255, 255, 255, 0.06);
-  --border-active: rgba(255, 255, 255, 0.24);
-  --border-accent: rgba(16, 185, 129, 0.45);
-
-  /* ── Texto ── */
-  --text-primary: #F8FAFC;
-  --text-secondary: #A1A7B8;
-  --text-tertiary: #6B7280;
-  --text-inverted: #090A0F;
-
-  /* ── Botones Cápsula ── */
-  --btn-primary-bg: #F8FAFC;
-  --btn-primary-text: #090A0F;
-  --btn-secondary-bg: #181B26;
-  --btn-secondary-text: #F8FAFC;
-  --btn-secondary-border: rgba(255, 255, 255, 0.14);
-
-  /* ── Header Vidrio Esmerilado ── */
-  --header-bg: rgba(9, 10, 15, 0.86);
-  --header-border: rgba(255, 255, 255, 0.08);
-}
-
-/* ═══════════════════════════════════════════════════
-   LIGHT MODE — Swiss Porcelain (Limpio y Solar)
-   ═══════════════════════════════════════════════════ */
-
-.light {
+:root, .light {
   color-scheme: light;
 
   /* ── Stage System ── */
-  --stage-hero: #F4F5F7;
-  --stage-primary: #F4F5F7;
-  --stage-secondary: #ECEEF2;
-  --stage-contrast: #090A0F;
-  --stage-contrast-soft: #13151E;
+  --stage-hero: #F7F8FA;
+  --stage-primary: #F7F8FA;
+  --stage-secondary: #EFF2F6;
+  --stage-contrast: #0F172A;
+  --stage-contrast-soft: #1E293B;
 
   /* ── Superficies ── */
-  --surface-base: #F4F5F7;
+  --surface-base: #F7F8FA;
   --surface-raised: #FFFFFF;
-  --surface-sunken: #ECEEF2;
+  --surface-sunken: #F1F5F9;
   --surface-card-bright: #FFFFFF;
   --surface-overlay: rgba(255, 255, 255, 0.96);
 
-  /* ── Bordes ── */
-  --border-primary: rgba(15, 23, 42, 0.09);
-  --border-secondary: rgba(15, 23, 42, 0.05);
-  --border-active: rgba(15, 23, 42, 0.22);
-  --border-accent: rgba(16, 185, 129, 0.40);
+  /* ── Sombras Apple Card ── */
+  --card-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+
+  /* ── Bordes (>= 3:1 en controles clave) ── */
+  --border-primary: rgba(15, 23, 42, 0.12);
+  --border-secondary: rgba(15, 23, 42, 0.06);
+  --border-active: rgba(15, 23, 42, 0.28);
+  --border-accent: rgba(29, 78, 216, 0.35);
 
   /* ── Texto ── */
-  --text-primary: #0B0F19;
+  --text-primary: #0F172A;
   --text-secondary: #475569;
   --text-tertiary: #64748B;
   --text-inverted: #FFFFFF;
 
-  /* ── Botones ── */
-  --btn-primary-bg: #0B0F19;
+  /* ── Botones Cápsula ── */
+  --btn-primary-bg: #0F172A;
   --btn-primary-text: #FFFFFF;
-  --btn-secondary-bg: #ECEEF2;
-  --btn-secondary-text: #0B0F19;
-  --btn-secondary-border: rgba(15, 23, 42, 0.12);
+  --btn-secondary-bg: #FFFFFF;
+  --btn-secondary-text: #0F172A;
+  --btn-secondary-border: rgba(15, 23, 42, 0.14);
 
-  /* ── Header ── */
-  --header-bg: rgba(244, 245, 247, 0.88);
+  /* ── Header Vidrio Esmerilado ── */
+  --header-bg: rgba(247, 248, 250, 0.88);
   --header-border: rgba(15, 23, 42, 0.08);
+
+  /* ── Acentos Semánticos ── */
+  --accent-nu: #6D28D9;
+  --accent-teal: #059669;
+  --accent-blue: #1D4ED8;
+  --accent-amber: #D97706;
+  --accent-rose: #DC2626;
+  --accent-sky: #0284C7;
+
+  --accent-teal-soft: rgba(5, 150, 105, 0.10);
+  --accent-blue-soft: rgba(29, 78, 216, 0.10);
+  --accent-amber-soft: rgba(217, 119, 6, 0.12);
+  --accent-rose-soft: rgba(220, 38, 38, 0.10);
+  --accent-sky-soft: rgba(2, 132, 199, 0.10);
+  --accent-nu-soft: rgba(109, 40, 217, 0.12);
 }
 
 /* ═══════════════════════════════════════════════════
-   ACENTOS SEMÁNTICOS (Ricos, no planos)
+   DARK MODE OPCIONAL — Obsidiana Limpia (Cobalto & Esmeralda)
    ═══════════════════════════════════════════════════ */
 
-:root {
-  --accent-nu: #820AD1;
+.dark {
+  color-scheme: dark;
+
+  /* ── Stage System ── */
+  --stage-hero: #0B0D12;
+  --stage-primary: #0B0D12;
+  --stage-secondary: #11141C;
+  --stage-contrast: #F7F8FA;
+  --stage-contrast-soft: #FFFFFF;
+
+  /* ── Superficies ── */
+  --surface-base: #0B0D12;
+  --surface-raised: #141720;
+  --surface-sunken: #0F1219;
+  --surface-card-bright: #1B1F2B;
+  --surface-overlay: rgba(20, 23, 32, 0.96);
+
+  /* ── Sombras ── */
+  --card-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.45);
+
+  /* ── Bordes ── */
+  --border-primary: rgba(255, 255, 255, 0.12);
+  --border-secondary: rgba(255, 255, 255, 0.06);
+  --border-active: rgba(255, 255, 255, 0.28);
+  --border-accent: rgba(59, 130, 246, 0.45);
+
+  /* ── Texto ── */
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-tertiary: #64748B;
+  --text-inverted: #0B0D12;
+
+  /* ── Botones Cápsula ── */
+  --btn-primary-bg: #F8FAFC;
+  --btn-primary-text: #0B0D12;
+  --btn-secondary-bg: #1B1F2B;
+  --btn-secondary-text: #F8FAFC;
+  --btn-secondary-border: rgba(255, 255, 255, 0.14);
+
+  /* ── Header ── */
+  --header-bg: rgba(11, 13, 18, 0.88);
+  --header-border: rgba(255, 255, 255, 0.10);
+
+  /* ── Acentos Semánticos ── */
+  --accent-nu: #8B5CF6;
   --accent-teal: #10B981;
-  --accent-blue: #10B981;
+  --accent-blue: #3B82F6;
   --accent-amber: #F59E0B;
   --accent-rose: #EF4444;
-  --accent-sky: #34D399;
+  --accent-sky: #38BDF8;
 
   --accent-teal-soft: rgba(16, 185, 129, 0.14);
-  --accent-blue-soft: rgba(16, 185, 129, 0.14);
+  --accent-blue-soft: rgba(59, 130, 246, 0.15);
   --accent-amber-soft: rgba(245, 158, 11, 0.14);
   --accent-rose-soft: rgba(239, 68, 68, 0.14);
-  --accent-sky-soft: rgba(52, 211, 153, 0.14);
-  --accent-nu-soft: rgba(130, 10, 209, 0.16);
+  --accent-sky-soft: rgba(56, 189, 248, 0.14);
+  --accent-nu-soft: rgba(139, 92, 246, 0.16);
+}
 
+:root {
   --pill-radius: 9999px;
-  --tile-radius: 20px;
-  --card-radius: 24px;
+  --tile-radius: 16px;
+  --card-radius: 20px;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -130,40 +148,47 @@ body {
   overflow-x: hidden;
 }
 
-/* ── Iluminación Ambiental Sutil (Graphite & Mint) ── */
+/* ── Iluminación sutil Apple / Wise (cero halos neón) ── */
 .revolut-spotlight {
   background: radial-gradient(
-    ellipse 65% 45% at 50% -10%,
-    rgba(16, 185, 129, 0.12) 0%,
-    rgba(245, 158, 11, 0.05) 45%,
-    transparent 75%
+    ellipse 70% 45% at 50% -10%,
+    rgba(29, 78, 216, 0.05) 0%,
+    transparent 70%
   );
   pointer-events: none;
+}
+
+.dark .revolut-spotlight {
+  background: radial-gradient(
+    ellipse 70% 45% at 50% -10%,
+    rgba(59, 130, 246, 0.10) 0%,
+    transparent 70%
+  );
 }
 
 .revolut-aura {
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(16, 185, 129, 0.08) 0%,
-    transparent 70%
-  );
   pointer-events: none;
 }
 
-.light .revolut-spotlight {
-  background: radial-gradient(
-    ellipse 65% 40% at 50% -10%,
-    rgba(16, 185, 129, 0.08) 0%,
-    transparent 70%
-  );
+/* ── Carrusel Wallet CSS Scroll Snap (MWG Compliant) ── */
+.wallet-carousel-track {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+  -webkit-overflow-scrolling: touch;
 }
 
-.light .revolut-aura {
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(16, 185, 129, 0.05) 0%,
-    transparent 70%
-  );
+@media (prefers-reduced-motion: no-preference) {
+  .wallet-carousel-track {
+    scroll-behavior: smooth;
+  }
+}
+
+.wallet-carousel-slide {
+  scroll-snap-align: center;
 }
 
 /* ── 3D Perspective Utilities ── */

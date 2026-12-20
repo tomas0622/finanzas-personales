@@ -42,7 +42,7 @@ export function PocketTracker() {
 
         <div className="text-right font-mono">
           <span className="text-xs text-[var(--text-secondary)] block">Disponible Hoy</span>
-          <span className="text-xl font-bold text-[#00F5A0] drop-shadow-[0_0_8px_rgba(0,245,160,0.4)]">
+          <span className="text-xl font-bold text-[var(--accent-teal)] tabular-nums">
             {formatCop(current.pocketAvailable)}
           </span>
         </div>

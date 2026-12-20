@@ -13,12 +13,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Mi Finanza | Flujo de Caja & Deudas Nu",
-  description: "Gestión de flujo de caja personal, regla de corte de tarjeta de crédito, meta mensual libre y plan de liquidación de deudas.",
+  title: "Mi Finanza | Control Personal & Multi-Banco",
+  description: "Gestión de flujo de caja personal, múltiples tarjetas y bancos, meta mensual libre y plan de liquidación de deudas.",
   manifest: "/manifest.json",
+  other: {
+    "color-scheme": "light dark",
+  },
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "Mi Finanza",
   },
 };
@@ -28,8 +31,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F8FAFC" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B0E19" },
+    { media: "(prefers-color-scheme: light)", color: "#F7F8FA" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0D12" },
   ],
 };
 
@@ -39,7 +42,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className="dark">
+    <html lang="es" className="light">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-[var(--surface-base)] text-[var(--text-primary)] min-h-screen transition-colors duration-200`}>
         {children}
       </body>

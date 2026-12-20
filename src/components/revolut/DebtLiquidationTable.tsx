@@ -30,7 +30,7 @@ export function DebtLiquidationTable() {
               <span className="text-xs uppercase font-mono tracking-wider text-[var(--text-secondary)] font-medium">
                 Plan para liquidar deudas
               </span>
-              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[#00F5A0] border border-[#00F5A0]/40 font-medium flex items-center gap-1">
+              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/40 font-medium flex items-center gap-1">
                 <Flame className="w-3 h-3" /> Abonos acelerados
               </span>
             </div>

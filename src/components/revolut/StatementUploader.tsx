@@ -227,7 +227,7 @@ export function StatementUploader() {
               <span className="text-xs uppercase font-mono tracking-wider text-[var(--text-secondary)] font-medium">
                 Extractos y movimientos
               </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[#00F5A0] border border-[#00F5A0]/40 font-medium">
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/40 font-medium">
                 100% privado en tu equipo
               </span>
             </div>

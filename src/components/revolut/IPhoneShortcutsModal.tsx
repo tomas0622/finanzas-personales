@@ -73,7 +73,7 @@ export function IPhoneShortcutsModal({ isOpen, onClose }: IPhoneShortcutsModalPr
                 onClick={handleCopy}
                 className="shrink-0 text-xs px-2.5 py-1 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-sans font-semibold flex items-center gap-1 active:scale-95 transition-all"
               >
-                {copiedUrl ? <Check className="w-3.5 h-3.5 text-[#00F5A0]" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedUrl ? <Check className="w-3.5 h-3.5 text-[var(--accent-teal)]" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedUrl ? 'Copiado' : 'Copiar'}</span>
               </button>
             </div>
@@ -93,7 +93,7 @@ export function IPhoneShortcutsModal({ isOpen, onClose }: IPhoneShortcutsModalPr
           {/* Método 3: Automatización de Apple Pay / Notificaciones */}
           <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-1.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-              <CreditCard className="w-4 h-4 text-[#00F5A0]" />
+              <CreditCard className="w-4 h-4 text-[var(--accent-teal)]" />
               <span>3. Automatización al pagar con Apple Pay o Nu</span>
             </div>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">

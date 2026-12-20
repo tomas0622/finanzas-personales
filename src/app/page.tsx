@@ -5,19 +5,20 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FinanceProvider, useFinance } from '@/context/FinanceContext';
 import { SmoothScrollProvider } from '@/providers/SmoothScrollProvider';
 import { Header } from '@/components/revolut/Header';
-import { CinematicHeroStage } from '@/components/hero/CinematicHeroStage';
+import { TodayOverview } from '@/components/wallet/TodayOverview';
+import { BankWalletCarousel } from '@/components/wallet/BankWalletCarousel';
+import { DebtFutureSummary } from '@/components/wallet/DebtFutureSummary';
 import { PocketTracker } from '@/components/revolut/PocketTracker';
 import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
-import { StatementUploader } from '@/components/revolut/StatementUploader';
 import { NuCardSection } from '@/components/revolut/NuCardSection';
 import { FixedExpensesTable } from '@/components/revolut/FixedExpensesTable';
-import { DebtLiquidationTable } from '@/components/revolut/DebtLiquidationTable';
 import { GeminiExportModal } from '@/components/revolut/GeminiExportModal';
 import { IPhoneShortcutsModal } from '@/components/revolut/IPhoneShortcutsModal';
 import { JsonGuideModal } from '@/components/revolut/JsonGuideModal';
 import { BottomTabBar, MobileTabId } from '@/components/mobile/BottomTabBar';
 import { QuickAddSheet } from '@/components/mobile/QuickAddSheet';
+import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { formatCop } from '@/domain/financialEngine';
 import {
   Sparkles,
@@ -31,13 +32,15 @@ import {
   CreditCard,
   TrendingUp,
   Plus,
+  Layers,
+  ChevronRight,
 } from 'lucide-react';
 
 const TABS: { id: MobileTabId; label: string; icon: React.ReactNode }[] = [
   { id: 'hoy', label: 'Hoy', icon: <Home className="w-4 h-4" /> },
   { id: 'gastos', label: 'Gastos', icon: <Receipt className="w-4 h-4" /> },
-  { id: 'tarjeta', label: 'Tarjeta & Cuotas', icon: <CreditCard className="w-4 h-4" /> },
-  { id: 'futuro', label: 'Deudas & Futuro', icon: <TrendingUp className="w-4 h-4" /> },
+  { id: 'tarjeta', label: 'Tarjetas', icon: <CreditCard className="w-4 h-4" /> },
+  { id: 'futuro', label: 'Futuro', icon: <TrendingUp className="w-4 h-4" /> },
 ];
 
 function DashboardContent() {
@@ -45,6 +48,7 @@ function DashboardContent() {
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
   const [isJsonGuideOpen, setIsJsonGuideOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [isCardDetailsOpen, setIsCardDetailsOpen] = useState(false);
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<MobileTabId>('hoy');
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
@@ -98,16 +102,16 @@ function DashboardContent() {
   return (
     <div className="min-h-screen bg-[var(--surface-base)] text-[var(--text-primary)] flex flex-col font-sans transition-colors duration-300 relative">
       
-      {/* Header Sticky */}
+      {/* Header limpio */}
       <Header
         onOpenGeminiModal={() => setIsGeminiModalOpen(true)}
         onOpenJsonGuide={() => setIsJsonGuideOpen(true)}
       />
 
-      {/* Barra Segmentada de Vistas (Escritorio) */}
+      {/* Navegación Segmentada Escritorio */}
       <div className="hidden md:block bg-[var(--surface-base)] border-b border-[var(--border-primary)] sticky top-[72px] z-30 backdrop-blur-md">
-        <div className="max-w-[1200px] mx-auto px-6 py-2.5 flex items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)]">
+        <div className="max-w-[1100px] mx-auto px-6 py-2.5 flex items-center justify-between gap-4">
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] shadow-sm">
             {TABS.map((t) => {
               const isActive = activeTab === t.id;
               return (
@@ -131,7 +135,7 @@ function DashboardContent() {
           <button
             type="button"
             onClick={() => setIsQuickAddOpen(true)}
-            className="h-[36px] px-4 rounded-full bg-[var(--accent-teal-soft)] text-[#10B981] border border-[var(--border-accent)] text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all"
+            className="h-[38px] px-4 rounded-full bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/30 text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Anotar gasto</span>
@@ -139,29 +143,29 @@ function DashboardContent() {
         </div>
       </div>
 
-      {/* Barra intuitiva de bienvenida cuando se usan datos de ejemplo */}
+      {/* Aviso inicial de plantilla */}
       {showOnboardingBanner && (
-        <div className="bg-[var(--surface-raised)] border-b border-[var(--border-primary)] px-4 sm:px-6 py-3">
-          <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2.5 text-[var(--text-secondary)]">
+        <div className="bg-[var(--surface-raised)] border-b border-[var(--border-primary)] px-4 sm:px-6 py-2.5">
+          <div className="max-w-[1100px] mx-auto flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-[var(--text-secondary)] min-w-0">
               <FileJson className="w-4 h-4 text-[var(--accent-blue)] shrink-0" />
-              <span>
-                Estás viendo <strong className="text-[var(--text-primary)]">datos de ejemplo</strong>. Genera tu JSON con AI o importa tu archivo — todo queda solo en tu dispositivo.
+              <span className="truncate sm:whitespace-normal">
+                Datos de ejemplo cargados. Configura los tuyos con <strong>AI</strong> o sube tu <strong>JSON</strong>.
               </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsJsonGuideOpen(true)}
-                className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold hover:opacity-90 transition-all"
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold hover:opacity-90 transition-all"
               >
-                Guía y Plantilla JSON
+                Configurar
               </button>
               <button
                 type="button"
                 onClick={dismissOnboarding}
                 aria-label="Cerrar aviso"
-                className="min-w-[36px] min-h-[36px] p-1.5 rounded-full text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-sunken)] transition-colors flex items-center justify-center"
+                className="min-w-[34px] min-h-[34px] rounded-full text-[var(--text-tertiary)] hover:text-[var(--text-primary)] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -171,41 +175,33 @@ function DashboardContent() {
       )}
 
       {/* ════════════════════════════════════════════════════════════════
-          CONTENIDO UNIFICADO POR VISTAS (MÓVIL + ESCRITORIO)
+          CONTENIDO SIMPLIFICADO POR VISTAS (Máximo 2 Bloques por Tab)
           ════════════════════════════════════════════════════════════════ */}
       <main className="flex-1 flex flex-col pb-28 md:pb-12">
         <AnimatePresence mode="wait">
           {activeTab === 'hoy' && (
             <motion.div
               key="view-hoy"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              <CinematicHeroStage />
-              <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-6">
-                  <PocketTracker />
-                </div>
-                <div className="lg:col-span-6">
-                  <NextMonthRadar />
-                </div>
-              </div>
+              <TodayOverview onQuickAdd={() => setIsQuickAddOpen(true)} />
             </motion.div>
           )}
 
           {activeTab === 'gastos' && (
             <motion.div
               key="view-gastos"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
                 <PocketTracker />
               </div>
               <FixedExpensesTable />
@@ -215,71 +211,87 @@ function DashboardContent() {
           {activeTab === 'tarjeta' && (
             <motion.div
               key="view-tarjeta"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
+              {/* Bloque 1: Wallet Multi-Banco */}
+              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-4">
+                <BankWalletCarousel />
+              </div>
+
+              {/* Bloque 2: Simulador de Compras en Cuotas */}
               <SimuladorGastos />
-              <NuCardSection />
+
+              {/* Detalle de Extractos y Diferidos bajo demanda (Progressive Disclosure) */}
+              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 py-6">
+                <button
+                  type="button"
+                  onClick={() => setIsCardDetailsOpen(true)}
+                  style={{ boxShadow: 'var(--card-shadow)' }}
+                  className="w-full min-h-[54px] px-5 rounded-[20px] bg-[var(--surface-raised)] border border-[var(--border-primary)] hover:border-[var(--border-active)] text-xs sm:text-sm font-semibold text-[var(--text-primary)] flex items-center justify-between active:scale-[0.99] transition-all"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Layers className="w-4 h-4 text-[var(--accent-blue)]" />
+                    <span>Ver desglose completo de extractos y compras diferidas</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />
+                </button>
+              </div>
             </motion.div>
           )}
 
           {activeTab === 'futuro' && (
             <motion.div
               key="view-futuro"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-col"
+              className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6"
             >
-              <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-6 border-b border-[var(--border-primary)]">
-                <NextMonthRadar />
-              </div>
-              <DebtLiquidationTable />
-              <StatementUploader />
+              {/* Bloque 1: Proyección Mes Siguiente + Ahorro */}
+              <NextMonthRadar />
 
-              {/* Herramientas y Respaldo */}
-              <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 space-y-3">
-                <p className="text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
-                  Herramientas, Atajos y Respaldo
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsJsonGuideOpen(true)}
-                    className="min-h-[46px] px-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-medium flex items-center justify-center gap-2 active:scale-95 transition-transform"
-                  >
-                    <FileJson className="w-4 h-4 text-[var(--accent-blue)]" />
-                    <span>Plantilla / AI</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsShortcutsModalOpen(true)}
-                    className="min-h-[46px] px-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-medium flex items-center justify-center gap-2 active:scale-95 transition-transform"
-                  >
-                    <Smartphone className="w-4 h-4 text-[var(--accent-blue)]" />
-                    <span>Atajos iPhone</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={exportJson}
-                    className="min-h-[46px] px-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-medium flex items-center justify-center gap-2 active:scale-95 transition-transform"
-                  >
-                    <Download className="w-4 h-4 text-[var(--text-secondary)]" />
-                    <span>Copia JSON</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsGeminiModalOpen(true)}
-                    className="min-h-[46px] px-4 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold flex items-center justify-center gap-2 active:scale-95 transition-transform"
-                  >
-                    <Sparkles className="w-4 h-4 text-[var(--accent-blue)]" />
-                    <span>Exporte AI</span>
-                  </button>
-                </div>
+              {/* Bloque 2: Ruta a Deuda $0 (con Sheets bajo demanda para cronograma y PDF) */}
+              <DebtFutureSummary />
+
+              {/* Accesos Rápidos de Utilidad */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsJsonGuideOpen(true)}
+                  className="min-h-[46px] px-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-medium flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                  <FileJson className="w-4 h-4 text-[var(--accent-blue)]" />
+                  <span>Plantilla / AI</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsShortcutsModalOpen(true)}
+                  className="min-h-[46px] px-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-medium flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                  <Smartphone className="w-4 h-4 text-[var(--accent-blue)]" />
+                  <span>Atajos iPhone</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={exportJson}
+                  className="min-h-[46px] px-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-medium flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                  <Download className="w-4 h-4 text-[var(--text-secondary)]" />
+                  <span>Copia JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsGeminiModalOpen(true)}
+                  className="min-h-[46px] px-4 rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Exporte AI</span>
+                </button>
               </div>
             </motion.div>
           )}
@@ -288,7 +300,7 @@ function DashboardContent() {
 
       {/* Toast de confirmación de atajo */}
       {shortcutNotice && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#10B981] text-black px-4 py-2.5 rounded-full shadow-2xl font-semibold text-xs flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-300">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[var(--accent-teal)] text-white px-4 py-2.5 rounded-full shadow-2xl font-semibold text-xs flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-300">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{shortcutNotice}</span>
         </div>
@@ -307,6 +319,17 @@ function DashboardContent() {
         onClose={() => setIsQuickAddOpen(false)}
         onGoToSimulator={() => handleSelectTab('tarjeta')}
       />
+
+      {/* Sheet de Extractos y Compras Diferidas */}
+      <BottomSheet
+        isOpen={isCardDetailsOpen}
+        onClose={() => setIsCardDetailsOpen(false)}
+        title="Extractos y compras diferidas"
+        subtitle="Detalle de cuotas activas y fechas de corte"
+        maxWidthClass="sm:max-w-4xl"
+      >
+        <NuCardSection />
+      </BottomSheet>
 
       {/* Modales / Sheets */}
       <GeminiExportModal

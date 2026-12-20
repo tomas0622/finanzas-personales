@@ -1,4 +1,28 @@
-import { FinancialState } from '@/types/finance';
+import { FinancialState, CreditCardAccount } from '@/types/finance';
+
+export function getConsolidatedCards(state: FinancialState): CreditCardAccount[] {
+  if (state.cards && state.cards.length > 0) {
+    return state.cards;
+  }
+  const purchases = state.nuCreditPurchases || [];
+  const statements = state.nuStatements || [];
+  const totalDebt = purchases.reduce((acc, p) => acc + p.remainingBalance, 0);
+  return [
+    {
+      id: 'card-nu-1',
+      bankId: 'nu',
+      bankName: 'Nu Colombia',
+      alias: 'Nu Crédito',
+      last4: '4092',
+      cutDay: 15,
+      payDay: 4,
+      minimumPayment: statements[0]?.minimumPayment || 0,
+      totalDebt,
+      purchases,
+      statements,
+    },
+  ];
+}
 
 export interface MonthBalanceResult {
   totalIncome: number;
@@ -115,8 +139,11 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
   const cellPaymentNov = debts.cellMandatoryMonthly + debts.cellExtraPaymentNov;
   const cuotasAndDebtsTotal = debts.motoMonthly + debts.uniMonthly + cellPaymentNov;
 
-  // Pago Tarjeta Nu: Extracto Diciembre (Corte 15 Nov / Pago 4 Dic)
-  const nuPayment = nuStatements[0]?.minimumPayment || 995038;
+  // Pago Tarjetas de Crédito: suma de pagos mínimos de tarjetas activas o extracto base
+  const nuPayment =
+    state.cards && state.cards.length > 0
+      ? state.cards.reduce((sum, c) => sum + (c.minimumPayment || 0), 0)
+      : nuStatements[0]?.minimumPayment || 0;
 
   // Gasto Especial Noviembre ($350.000 inicial):
   // Si es a 1 cuota de contado: se paga $350.000 en Noviembre.

@@ -99,7 +99,7 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
           >
             {savedToast ? (
               <>
-                <Check className="w-4 h-4 text-[#00F5A0]" />
+                <Check className="w-4 h-4 text-[var(--accent-teal)]" />
                 <span>¡Gasto registrado!</span>
               </>
             ) : (
