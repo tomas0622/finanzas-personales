@@ -3,94 +3,94 @@
 @tailwind utilities;
 
 /* ═══════════════════════════════════════════════════
-   DARK MODE — Paleta Principal (Luminosa, FinTech Titanium y Obsidian)
-   Inspirada en: Revolut Dark + Nu Colombia con Alta Luminosidad y Profundidad
+   DARK MODE — Apple Wallet / Mercury Graphite & Mint
+   Sobrio, de alto contraste y sin gradientes genéricos
    ═══════════════════════════════════════════════════ */
 
 .dark, :root {
   color-scheme: dark;
 
-  /* ── Stage System (Alternancia de Capítulos Revolut con Alto Contraste) ── */
-  --stage-hero: #090C16;           /* Escenario Cinematográfico profundo con luz ambiental */
-  --stage-primary: #0F1424;        /* Azul medianoche / obsidiana rica con volumen */
-  --stage-secondary: #161D31;      /* Carbón titanio elevado y visiblemente más claro */
-  --stage-contrast: #F8FAFC;       /* Capítulo de contraste claro / porcelana */
-  --stage-contrast-soft: #FFFFFF;  /* Blanco puro para cards de contraste */
+  /* ── Stage System ── */
+  --stage-hero: #090A0F;
+  --stage-primary: #090A0F;
+  --stage-secondary: #0E1017;
+  --stage-contrast: #F4F5F7;
+  --stage-contrast-soft: #FFFFFF;
 
-  /* ── Superficies con Profundidad y Vidrio Esmerilado ── */
-  --surface-base: #0B0E19;
-  --surface-raised: #171E33;       /* Cards principales con contraste notable y legible */
-  --surface-sunken: #0C101C;       /* Wells, inputs, fondos secundarios con profundidad */
-  --surface-card-bright: #202942;  /* Cards destacadas con brillo sutil y relieve */
-  --surface-overlay: rgba(18, 24, 42, 0.96);
+  /* ── Superficies ── */
+  --surface-base: #090A0F;
+  --surface-raised: #13151E;
+  --surface-sunken: #0D0F16;
+  --surface-card-bright: #1A1D29;
+  --surface-overlay: rgba(19, 21, 30, 0.96);
 
-  /* ── Bordes (Hairline luminoso con brillo de borde) ── */
-  --border-primary: rgba(255, 255, 255, 0.16);
-  --border-secondary: rgba(255, 255, 255, 0.09);
-  --border-active: rgba(255, 255, 255, 0.35);
-  --border-accent: rgba(37, 99, 255, 0.55);
+  /* ── Bordes ── */
+  --border-primary: rgba(255, 255, 255, 0.10);
+  --border-secondary: rgba(255, 255, 255, 0.06);
+  --border-active: rgba(255, 255, 255, 0.24);
+  --border-accent: rgba(16, 185, 129, 0.45);
 
-  /* ── Texto Jerárquico Ultra Nítido y Luminoso ── */
-  --text-primary: #FFFFFF;
-  --text-secondary: #CBD5E1;       /* Slate 300 mucho más luminoso y legible */
-  --text-tertiary: #94A3B8;        /* Slate 400 para metadatos */
-  --text-inverted: #07090E;
+  /* ── Texto ── */
+  --text-primary: #F8FAFC;
+  --text-secondary: #A1A7B8;
+  --text-tertiary: #6B7280;
+  --text-inverted: #090A0F;
 
-  /* ── Botones Cápsula (9999px pill) ── */
-  --btn-primary-bg: #FFFFFF;
-  --btn-primary-text: #07090E;
-  --btn-secondary-bg: #1B2338;
-  --btn-secondary-text: #FFFFFF;
-  --btn-secondary-border: rgba(255, 255, 255, 0.20);
+  /* ── Botones Cápsula ── */
+  --btn-primary-bg: #F8FAFC;
+  --btn-primary-text: #090A0F;
+  --btn-secondary-bg: #181B26;
+  --btn-secondary-text: #F8FAFC;
+  --btn-secondary-border: rgba(255, 255, 255, 0.14);
 
   /* ── Header Vidrio Esmerilado ── */
-  --header-bg: rgba(11, 14, 25, 0.90);
-  --header-border: rgba(255, 255, 255, 0.14);
+  --header-bg: rgba(9, 10, 15, 0.86);
+  --header-border: rgba(255, 255, 255, 0.08);
 }
 
 /* ═══════════════════════════════════════════════════
-   LIGHT MODE — Paleta Clara (Revolut Porcelain, Solar y Ultra Nítida)
+   LIGHT MODE — Swiss Porcelain (Limpio y Solar)
    ═══════════════════════════════════════════════════ */
 
 .light {
   color-scheme: light;
 
   /* ── Stage System ── */
-  --stage-hero: #F8FAFC;
-  --stage-primary: #FFFFFF;
-  --stage-secondary: #F1F5F9;
-  --stage-contrast: #090C16;
-  --stage-contrast-soft: #171E33;
+  --stage-hero: #F4F5F7;
+  --stage-primary: #F4F5F7;
+  --stage-secondary: #ECEEF2;
+  --stage-contrast: #090A0F;
+  --stage-contrast-soft: #13151E;
 
   /* ── Superficies ── */
-  --surface-base: #F8FAFC;
+  --surface-base: #F4F5F7;
   --surface-raised: #FFFFFF;
-  --surface-sunken: #EDF2F7;
+  --surface-sunken: #ECEEF2;
   --surface-card-bright: #FFFFFF;
   --surface-overlay: rgba(255, 255, 255, 0.96);
 
   /* ── Bordes ── */
-  --border-primary: rgba(15, 23, 42, 0.12);
-  --border-secondary: rgba(15, 23, 42, 0.06);
-  --border-active: rgba(15, 23, 42, 0.25);
-  --border-accent: rgba(37, 99, 255, 0.45);
+  --border-primary: rgba(15, 23, 42, 0.09);
+  --border-secondary: rgba(15, 23, 42, 0.05);
+  --border-active: rgba(15, 23, 42, 0.22);
+  --border-accent: rgba(16, 185, 129, 0.40);
 
   /* ── Texto ── */
-  --text-primary: #0F172A;
-  --text-secondary: #334155;
+  --text-primary: #0B0F19;
+  --text-secondary: #475569;
   --text-tertiary: #64748B;
   --text-inverted: #FFFFFF;
 
   /* ── Botones ── */
-  --btn-primary-bg: #0F172A;
+  --btn-primary-bg: #0B0F19;
   --btn-primary-text: #FFFFFF;
-  --btn-secondary-bg: #F1F5F9;
-  --btn-secondary-text: #0F172A;
-  --btn-secondary-border: rgba(15, 23, 42, 0.14);
+  --btn-secondary-bg: #ECEEF2;
+  --btn-secondary-text: #0B0F19;
+  --btn-secondary-border: rgba(15, 23, 42, 0.12);
 
   /* ── Header ── */
-  --header-bg: rgba(255, 255, 255, 0.88);
-  --header-border: rgba(0, 0, 0, 0.08);
+  --header-bg: rgba(244, 245, 247, 0.88);
+  --header-border: rgba(15, 23, 42, 0.08);
 }
 
 /* ═══════════════════════════════════════════════════
@@ -99,17 +99,17 @@
 
 :root {
   --accent-nu: #820AD1;
-  --accent-teal: #00A87E;
-  --accent-blue: #2563FF;
+  --accent-teal: #10B981;
+  --accent-blue: #10B981;
   --accent-amber: #F59E0B;
-  --accent-rose: #E61E49;
-  --accent-sky: #38BDF8;
+  --accent-rose: #EF4444;
+  --accent-sky: #34D399;
 
-  --accent-teal-soft: rgba(0, 168, 126, 0.14);
-  --accent-blue-soft: rgba(37, 99, 255, 0.14);
+  --accent-teal-soft: rgba(16, 185, 129, 0.14);
+  --accent-blue-soft: rgba(16, 185, 129, 0.14);
   --accent-amber-soft: rgba(245, 158, 11, 0.14);
-  --accent-rose-soft: rgba(230, 30, 73, 0.14);
-  --accent-sky-soft: rgba(56, 189, 248, 0.14);
+  --accent-rose-soft: rgba(239, 68, 68, 0.14);
+  --accent-sky-soft: rgba(52, 211, 153, 0.14);
   --accent-nu-soft: rgba(130, 10, 209, 0.16);
 
   --pill-radius: 9999px;
@@ -130,14 +130,13 @@ body {
   overflow-x: hidden;
 }
 
-/* ── Efectos de Iluminación Teatral Revolut ── */
+/* ── Iluminación Ambiental Sutil (Graphite & Mint) ── */
 .revolut-spotlight {
   background: radial-gradient(
-    ellipse 75% 55% at 50% -10%,
-    rgba(37, 99, 255, 0.28) 0%,
-    rgba(130, 10, 209, 0.22) 35%,
-    rgba(0, 245, 160, 0.08) 65%,
-    transparent 85%
+    ellipse 65% 45% at 50% -10%,
+    rgba(16, 185, 129, 0.12) 0%,
+    rgba(245, 158, 11, 0.05) 45%,
+    transparent 75%
   );
   pointer-events: none;
 }
@@ -145,29 +144,25 @@ body {
 .revolut-aura {
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(0, 245, 160, 0.16) 0%,
-    rgba(37, 99, 255, 0.14) 45%,
-    rgba(130, 10, 209, 0.10) 70%,
-    transparent 85%
+    rgba(16, 185, 129, 0.08) 0%,
+    transparent 70%
   );
   pointer-events: none;
 }
 
 .light .revolut-spotlight {
   background: radial-gradient(
-    ellipse 70% 45% at 50% -10%,
-    rgba(37, 99, 255, 0.12) 0%,
-    rgba(0, 168, 126, 0.09) 45%,
-    transparent 80%
+    ellipse 65% 40% at 50% -10%,
+    rgba(16, 185, 129, 0.08) 0%,
+    transparent 70%
   );
 }
 
 .light .revolut-aura {
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(37, 99, 255, 0.08) 0%,
-    rgba(0, 168, 126, 0.06) 50%,
-    transparent 80%
+    rgba(16, 185, 129, 0.05) 0%,
+    transparent 70%
   );
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion, useScroll, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { FinanceProvider, useFinance } from '@/context/FinanceContext';
 import { SmoothScrollProvider } from '@/providers/SmoothScrollProvider';
 import { Header } from '@/components/revolut/Header';
@@ -19,16 +19,25 @@ import { JsonGuideModal } from '@/components/revolut/JsonGuideModal';
 import { BottomTabBar, MobileTabId } from '@/components/mobile/BottomTabBar';
 import { QuickAddSheet } from '@/components/mobile/QuickAddSheet';
 import { formatCop } from '@/domain/financialEngine';
-import { Sparkles, Download, Layers, Smartphone, CheckCircle2, FileJson, X } from 'lucide-react';
+import {
+  Sparkles,
+  Download,
+  Smartphone,
+  CheckCircle2,
+  FileJson,
+  X,
+  Home,
+  Receipt,
+  CreditCard,
+  TrendingUp,
+  Plus,
+} from 'lucide-react';
 
-const CHAPTERS = [
-  { id: 'resumen', label: 'Resumen' },
-  { id: 'diciembre', label: 'Próximo Mes' },
-  { id: 'simulador', label: 'Simulador' },
-  { id: 'extractos', label: 'Extractos' },
-  { id: 'tarjeta-nu', label: 'Tarjeta' },
-  { id: 'gastos-fijos', label: 'Gastos Fijos' },
-  { id: 'deudas', label: 'Deudas' },
+const TABS: { id: MobileTabId; label: string; icon: React.ReactNode }[] = [
+  { id: 'hoy', label: 'Hoy', icon: <Home className="w-4 h-4" /> },
+  { id: 'gastos', label: 'Gastos', icon: <Receipt className="w-4 h-4" /> },
+  { id: 'tarjeta', label: 'Tarjeta & Cuotas', icon: <CreditCard className="w-4 h-4" /> },
+  { id: 'futuro', label: 'Deudas & Futuro', icon: <TrendingUp className="w-4 h-4" /> },
 ];
 
 function DashboardContent() {
@@ -37,12 +46,10 @@ function DashboardContent() {
   const [isJsonGuideOpen, setIsJsonGuideOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
-  const [mobileTab, setMobileTab] = useState<MobileTabId>('hoy');
-  const [activeChapter, setActiveChapter] = useState('resumen');
+  const [activeTab, setActiveTab] = useState<MobileTabId>('hoy');
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
 
   const { state, isLoaded, exportJson, addPocketExpense } = useFinance();
-  const { scrollYProgress } = useScroll();
 
   useEffect(() => {
     if (!isLoaded || typeof window === 'undefined') return;
@@ -81,55 +88,56 @@ function DashboardContent() {
     }
   }, [addPocketExpense]);
 
-  // Detección activa del capítulo visible en escritorio
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrollPos = window.scrollY + 250;
-      for (const ch of CHAPTERS) {
-        const el = document.getElementById(ch.id);
-        if (el) {
-          const top = el.offsetTop;
-          const height = el.offsetHeight;
-          if (scrollPos >= top && scrollPos < top + height) {
-            setActiveChapter(ch.id);
-            break;
-          }
-        }
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const handleSelectMobileTab = (tab: MobileTabId) => {
-    setMobileTab(tab);
+  const handleSelectTab = (tab: MobileTabId) => {
+    setActiveTab(tab);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
   return (
     <div className="min-h-screen bg-[var(--surface-base)] text-[var(--text-primary)] flex flex-col font-sans transition-colors duration-300 relative">
       
-      {/* Barra Superior Hairline de Progreso de Scroll (Escritorio) */}
-      <motion.div
-        style={{ scaleX: scrollYProgress }}
-        className="hidden md:block fixed top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#820ad1] via-[#2563eb] to-[#00F5A0] origin-left z-50 pointer-events-none"
-      />
-
       {/* Header Sticky */}
       <Header
         onOpenGeminiModal={() => setIsGeminiModalOpen(true)}
         onOpenJsonGuide={() => setIsJsonGuideOpen(true)}
       />
+
+      {/* Barra Segmentada de Vistas (Escritorio) */}
+      <div className="hidden md:block bg-[var(--surface-base)] border-b border-[var(--border-primary)] sticky top-[72px] z-30 backdrop-blur-md">
+        <div className="max-w-[1200px] mx-auto px-6 py-2.5 flex items-center justify-between gap-4">
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)]">
+            {TABS.map((t) => {
+              const isActive = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleSelectTab(t.id)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-medium flex items-center gap-2 transition-all active:scale-95 ${
+                    isActive
+                      ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {t.icon}
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsQuickAddOpen(true)}
+            className="h-[36px] px-4 rounded-full bg-[var(--accent-teal-soft)] text-[#10B981] border border-[var(--border-accent)] text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Anotar gasto</span>
+          </button>
+        </div>
+      </div>
 
       {/* Barra intuitiva de bienvenida cuando se usan datos de ejemplo */}
       {showOnboardingBanner && (
@@ -163,13 +171,13 @@ function DashboardContent() {
       )}
 
       {/* ════════════════════════════════════════════════════════════════
-          VISTA MÓVIL (iOS-First App Shell por 4 Pestañas + Tab Bar)
+          CONTENIDO UNIFICADO POR VISTAS (MÓVIL + ESCRITORIO)
           ════════════════════════════════════════════════════════════════ */}
-      <main className="md:hidden flex-1 flex flex-col pb-28">
+      <main className="flex-1 flex flex-col pb-28 md:pb-12">
         <AnimatePresence mode="wait">
-          {mobileTab === 'hoy' && (
+          {activeTab === 'hoy' && (
             <motion.div
-              key="tab-hoy"
+              key="view-hoy"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
@@ -177,73 +185,68 @@ function DashboardContent() {
               className="flex flex-col"
             >
               <CinematicHeroStage />
-              <div className="px-4 py-6 bg-[var(--stage-secondary)]">
+              <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-6">
+                  <PocketTracker />
+                </div>
+                <div className="lg:col-span-6">
+                  <NextMonthRadar />
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {activeTab === 'gastos' && (
+            <motion.div
+              key="view-gastos"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="flex flex-col"
+            >
+              <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
                 <PocketTracker />
               </div>
+              <FixedExpensesTable />
             </motion.div>
           )}
 
-          {mobileTab === 'gastos' && (
+          {activeTab === 'tarjeta' && (
             <motion.div
-              key="tab-gastos"
+              key="view-tarjeta"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              <div className="px-4 py-6 bg-[var(--stage-secondary)] border-b border-[var(--border-primary)]">
-                <PocketTracker />
-              </div>
-              <div className="bg-[var(--stage-primary)]">
-                <FixedExpensesTable />
-              </div>
+              <SimuladorGastos />
+              <NuCardSection />
             </motion.div>
           )}
 
-          {mobileTab === 'tarjeta' && (
+          {activeTab === 'futuro' && (
             <motion.div
-              key="tab-tarjeta"
+              key="view-futuro"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              <div className="bg-[var(--stage-primary)]">
-                <SimuladorGastos />
-              </div>
-              <div className="bg-[var(--stage-secondary)]">
-                <NuCardSection />
-              </div>
-            </motion.div>
-          )}
-
-          {mobileTab === 'futuro' && (
-            <motion.div
-              key="tab-futuro"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-col"
-            >
-              <div className="px-4 py-6 bg-[var(--stage-secondary)] border-b border-[var(--border-primary)]">
+              <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-6 border-b border-[var(--border-primary)]">
                 <NextMonthRadar />
               </div>
-              <div className="bg-[var(--stage-primary)]">
-                <DebtLiquidationTable />
-              </div>
-              <div className="bg-[var(--stage-secondary)]">
-                <StatementUploader />
-              </div>
+              <DebtLiquidationTable />
+              <StatementUploader />
 
-              {/* Accesos de Utilidad iOS */}
-              <div className="px-4 py-6 bg-[var(--stage-primary)] space-y-3">
+              {/* Herramientas y Respaldo */}
+              <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 space-y-3">
                 <p className="text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
-                  Herramientas y Respaldo
+                  Herramientas, Atajos y Respaldo
                 </p>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setIsJsonGuideOpen(true)}
@@ -283,187 +286,18 @@ function DashboardContent() {
         </AnimatePresence>
       </main>
 
-      {/* ════════════════════════════════════════════════════════════════
-          VISTA ESCRITORIO (Layout amplio por Capítulos)
-          ════════════════════════════════════════════════════════════════ */}
-      <main className="hidden md:flex flex-1 flex-col pb-24">
-        <section id="resumen">
-          <CinematicHeroStage />
-        </section>
-
-        <motion.section
-          id="diciembre"
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.12 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="py-14 sm:py-16 border-b border-[var(--border-primary)] bg-[var(--stage-secondary)] transition-colors"
-        >
-          <div className="max-w-[1200px] mx-auto px-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-6 h-full">
-                <PocketTracker />
-              </div>
-              <div className="lg:col-span-6 h-full">
-                <NextMonthRadar />
-              </div>
-            </div>
-          </div>
-        </motion.section>
-
-        <motion.section
-          id="simulador"
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.12 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-[var(--stage-primary)] transition-colors"
-        >
-          <SimuladorGastos />
-        </motion.section>
-
-        <motion.section
-          id="extractos"
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.12 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-[var(--stage-secondary)] transition-colors"
-        >
-          <StatementUploader />
-        </motion.section>
-
-        <motion.section
-          id="tarjeta-nu"
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.12 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-[var(--stage-primary)] transition-colors"
-        >
-          <NuCardSection />
-        </motion.section>
-
-        <motion.section
-          id="gastos-fijos"
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.12 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-[var(--stage-secondary)] transition-colors"
-        >
-          <FixedExpensesTable />
-        </motion.section>
-
-        <motion.section
-          id="deudas"
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.12 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-[var(--stage-primary)] transition-colors"
-        >
-          <DebtLiquidationTable />
-        </motion.section>
-
-        <footer className="bg-[var(--stage-secondary)] border-t border-[var(--border-primary)] py-12 transition-colors">
-          <div className="max-w-[1200px] mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="space-y-1 text-center md:text-left">
-              <div className="flex items-center justify-center md:justify-start gap-2.5">
-                <div className="w-6 h-6 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-extrabold text-[11px] flex items-center justify-center shadow-sm">
-                  MF
-                </div>
-                <span className="text-sm font-semibold tracking-tight text-[var(--text-primary)] font-sans">
-                  {state.appTitle}
-                </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-secondary)]">
-                  Privado · LocalStorage
-                </span>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Tus datos se guardan exclusivamente en tu navegador. Compatible con iPhone y acceso offline.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setIsShortcutsModalOpen(true)}
-                className="h-[40px] px-4 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] text-[var(--text-primary)] text-xs border border-[var(--border-primary)] transition-colors flex items-center gap-1.5"
-              >
-                <Smartphone className="w-4 h-4 text-[var(--accent-blue)]" />
-                <span>Atajos iPhone</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={exportJson}
-                className="h-[40px] px-4 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] text-[var(--text-primary)] text-xs border border-[var(--border-primary)] transition-colors flex items-center gap-1.5"
-              >
-                <Download className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>Copia JSON</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsGeminiModalOpen(true)}
-                className="h-[40px] px-5 rounded-full bg-[var(--btn-primary-bg)] hover:opacity-90 text-[var(--btn-primary-text)] text-xs font-semibold flex items-center gap-2 transition-all active:scale-95 shadow-md"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
-                <span>Exporte AI</span>
-              </button>
-            </div>
-          </div>
-        </footer>
-      </main>
-
       {/* Toast de confirmación de atajo */}
       {shortcutNotice && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#00F5A0] text-black px-4 py-2.5 rounded-full shadow-2xl font-semibold text-xs flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-300">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#10B981] text-black px-4 py-2.5 rounded-full shadow-2xl font-semibold text-xs flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-300">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{shortcutNotice}</span>
         </div>
       )}
 
-      {/* Dock Flotante de Navegación por Capítulos (Solo Escritorio) */}
-      <div className="hidden md:block fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] overflow-x-auto no-scrollbar">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.35 }}
-          className="flex items-center gap-1 p-1.5 rounded-full bg-[var(--header-bg)] border border-[var(--border-primary)] backdrop-blur-xl shadow-xl"
-        >
-          <div className="px-2.5 py-1 flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)] border-r border-[var(--border-primary)] flex">
-            <Layers className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
-            <span>Secciones:</span>
-          </div>
-
-          <div className="flex items-center gap-1">
-            {CHAPTERS.map((ch) => {
-              const isActive = activeChapter === ch.id;
-              return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => scrollToSection(ch.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap active:scale-95 ${
-                    isActive
-                      ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-sunken)]'
-                  }`}
-                >
-                  {ch.label}
-                </button>
-              );
-            })}
-          </div>
-        </motion.div>
-      </div>
-
       {/* Bottom Tab Bar Nativa iOS (Solo Móvil) */}
       <BottomTabBar
-        activeTab={mobileTab}
-        onSelectTab={handleSelectMobileTab}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
         onQuickAdd={() => setIsQuickAddOpen(true)}
       />
 
@@ -471,7 +305,7 @@ function DashboardContent() {
       <QuickAddSheet
         isOpen={isQuickAddOpen}
         onClose={() => setIsQuickAddOpen(false)}
-        onGoToSimulator={() => handleSelectMobileTab('tarjeta')}
+        onGoToSimulator={() => handleSelectTab('tarjeta')}
       />
 
       {/* Modales / Sheets */}
