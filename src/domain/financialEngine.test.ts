@@ -1,0 +1,115 @@
+import { describe, it, expect } from 'vitest';
+import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
+import {
+  calculateCurrentMonth,
+  calculateNextMonthRadar,
+  generatePayoffSchedule,
+  generateGeminiExportMarkdown,
+  generateIPhoneNotesFormat,
+  calculateInstallmentPayment,
+  simulateCustomExpense,
+} from './financialEngine';
+
+describe('Auditor y Motor Financiero', () => {
+  it('Calcula el mes actual con el gasto diferido a 3 cuotas y valida estado positivo', () => {
+    const result = calculateCurrentMonth(INITIAL_FINANCIAL_STATE);
+
+    expect(result.totalIncome).toBe(4100000); // 3.500.000 + 600.000
+    expect(result.activeFixedExpenses).toBe(1255000);
+    expect(result.cuotasAndDebtsTotal).toBe(1200000); // Moto (300k) + Uni (200k) + Celular (200k + 500k extra)
+    expect(result.nuPayment).toBe(550000);
+    expect(result.specialExpensesTotal).toBe(0);
+    expect(result.totalCommitted).toBe(3005000);
+    expect(result.netFreeMoney).toBe(1095000);
+    expect(result.status).toBe('POSITIVE');
+    expect(result.marginVsBuffer).toBe(295000);
+  });
+
+  it('Detecta alerta cuando el gasto de $350k se paga de contado en el mes actual', () => {
+    const stateContado = {
+      ...INITIAL_FINANCIAL_STATE,
+      specialExpenseNovMode: 1 as const,
+    };
+
+    const result = calculateCurrentMonth(stateContado);
+    expect(result.specialExpensesTotal).toBe(350000);
+    expect(result.totalCommitted).toBe(3355000);
+    expect(result.netFreeMoney).toBe(745000);
+    expect(result.status).toBe('WARNING');
+    expect(result.marginVsBuffer).toBe(-55000);
+  });
+
+  it('Valida el Radar de Viabilidad del mes siguiente con Prima Legal', () => {
+    const radar = calculateNextMonthRadar(INITIAL_FINANCIAL_STATE);
+
+    expect(radar.totalIncome).toBe(5250000); // 3.500.000 + 1.750.000 prima
+    expect(radar.fixedExpenses).toBe(1255000);
+    expect(radar.cuotasAndDebts).toBe(700000); // Moto (300k) + Uni (200k) + Cel base (200k)
+    expect(radar.specialEvents).toBe(1298400);
+    expect(radar.targetBuffer).toBe(800000);
+    expect(radar.isViable).toBe(true);
+    expect(radar.surplusForCellExtra).toBeGreaterThan(600000);
+  });
+
+  it('Calcula y contrasta el impacto de registrar ahorros adicionales para el mes siguiente', () => {
+    const stateConAhorroExtra = {
+      ...INITIAL_FINANCIAL_STATE,
+      incomes: {
+        ...INITIAL_FINANCIAL_STATE.incomes,
+        savingsDic: 300000,
+      },
+    };
+
+    const radarBase = calculateNextMonthRadar(INITIAL_FINANCIAL_STATE);
+    const radarConAhorro = calculateNextMonthRadar(stateConAhorroExtra);
+
+    expect(radarConAhorro.extraSavingsAdded).toBe(300000);
+    expect(radarConAhorro.surplusForCellExtra).toBe(radarBase.surplusForCellExtra + 300000);
+    expect(radarConAhorro.contrastStatus).toBe('AHEAD');
+    expect(radarConAhorro.contrastMessage).toContain('Vas mejor de lo planeado');
+  });
+
+  it('Genera el cronograma de liquidación y comprueba reducción de deudas', () => {
+    const payoff = generatePayoffSchedule(INITIAL_FINANCIAL_STATE);
+    expect(payoff.rows).toHaveLength(5);
+    expect(payoff.rows[0].cellEndingBalance).toBeLessThan(INITIAL_FINANCIAL_STATE.debts.cellCurrentBalance);
+  });
+
+  it('Calcula cuotas amortizadas con tasa 0% y con interés mensual compuesto', () => {
+    const zeroRate = calculateInstallmentPayment(300000, 3, 0);
+    expect(zeroRate.monthlyPayment).toBe(100000);
+    expect(zeroRate.totalInterest).toBe(0);
+    expect(zeroRate.totalWithInterest).toBe(300000);
+
+    const withRate = calculateInstallmentPayment(600000, 6, 2.1);
+    expect(withRate.monthlyPayment).toBeGreaterThan(100000);
+    expect(withRate.totalInterest).toBeGreaterThan(0);
+    expect(withRate.totalWithInterest).toBe(withRate.monthlyPayment * 6);
+  });
+
+  it('Simula un gasto personalizado y audita su impacto en la meta de $800k', () => {
+    const simulation = simulateCustomExpense(INITIAL_FINANCIAL_STATE, {
+      name: 'Compra Simulación',
+      totalAmount: 350000,
+      installments: 3,
+      interestRateMv: 0,
+      startMonth: 'NOV_2026',
+    });
+
+    expect(simulation.monthlyPayment).toBe(116667);
+    expect(simulation.totalInterest).toBe(0);
+    expect(simulation.impactNov.meetsGoal).toBe(true);
+    expect(simulation.impactDic.isViable).toBe(true);
+  });
+
+  it('Genera el exporte para Gemini y las Notas de iPhone con formato markdown limpio', () => {
+    const geminiMd = generateGeminiExportMarkdown(INITIAL_FINANCIAL_STATE);
+    expect(geminiMd).toContain('### REPORTE FINANCIERO Y AUDITORÍA DE FLUJO DE CAJA');
+    expect(geminiMd).toContain('3.500.000');
+    expect(geminiMd).toContain('2.000.000');
+
+    const notesTxt = generateIPhoneNotesFormat(INITIAL_FINANCIAL_STATE);
+    expect(notesTxt).toContain('PENDIENTES FINANCIEROS');
+    expect(notesTxt).toContain('- [ ]');
+  });
+});
