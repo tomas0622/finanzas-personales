@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { useFinance } from '@/context/FinanceContext';
+import { getConsolidatedDebts, formatCop } from '@/domain/financialEngine';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
-import { Check } from 'lucide-react';
+import { Check, Plus, Trash2, RotateCcw } from 'lucide-react';
 
 interface FinanceEditorSheetProps {
   isOpen: boolean;
@@ -16,7 +17,16 @@ export function FinanceEditorSheet({
   onClose,
   initialSection = 'INCOMES',
 }: FinanceEditorSheetProps) {
-  const { state, updateAppTitle, updateTargetBuffer, updateIncome, updateDebts } = useFinance();
+  const {
+    state,
+    updateAppTitle,
+    updateTargetBuffer,
+    updateIncome,
+    addCustomDebt,
+    updateCustomDebt,
+    deleteCustomDebt,
+    startFromScratch,
+  } = useFinance();
 
   const [section, setSection] = useState<'INCOMES' | 'DEBTS'>(initialSection);
   const [title, setTitle] = useState(state.appTitle);
@@ -26,11 +36,13 @@ export function FinanceEditorSheet({
   const [primaDic, setPrimaDic] = useState(state.incomes.primaDic.toString());
   const [extras, setExtras] = useState(state.incomes.extras.toString());
 
-  const [motoMonthly, setMotoMonthly] = useState(state.debts.motoMonthly.toString());
-  const [uniMonthly, setUniMonthly] = useState(state.debts.uniMonthly.toString());
-  const [cellBalance, setCellBalance] = useState(state.debts.cellCurrentBalance.toString());
-  const [cellMonthly, setCellMonthly] = useState(state.debts.cellMandatoryMonthly.toString());
-  const [cellExtra, setCellExtra] = useState(state.debts.cellExtraPaymentNov.toString());
+  // Estado local para agregar una nueva deuda/cuota personalizada
+  const [newDebtName, setNewDebtName] = useState('');
+  const [newDebtQuota, setNewDebtQuota] = useState('');
+  const [newDebtBalance, setNewDebtBalance] = useState('');
+  const [newDebtExtra, setNewDebtExtra] = useState('');
+
+  const debtsList = getConsolidatedDebts(state);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -41,14 +53,9 @@ export function FinanceEditorSheet({
     setSavingsNov(state.incomes.savingsNov.toString());
     setPrimaDic(state.incomes.primaDic.toString());
     setExtras(state.incomes.extras.toString());
-    setMotoMonthly(state.debts.motoMonthly.toString());
-    setUniMonthly(state.debts.uniMonthly.toString());
-    setCellBalance(state.debts.cellCurrentBalance.toString());
-    setCellMonthly(state.debts.cellMandatoryMonthly.toString());
-    setCellExtra(state.debts.cellExtraPaymentNov.toString());
   }, [isOpen, initialSection, state]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSaveIncomes = (e: React.FormEvent) => {
     e.preventDefault();
     if (title.trim()) updateAppTitle(title.trim());
     updateTargetBuffer(Math.max(0, parseFloat(buffer) || 0));
@@ -56,24 +63,32 @@ export function FinanceEditorSheet({
     updateIncome('savingsNov', Math.max(0, parseFloat(savingsNov) || 0));
     updateIncome('primaDic', Math.max(0, parseFloat(primaDic) || 0));
     updateIncome('extras', Math.max(0, parseFloat(extras) || 0));
-    updateDebts({
-      motoMonthly: Math.max(0, parseFloat(motoMonthly) || 0),
-      uniMonthly: Math.max(0, parseFloat(uniMonthly) || 0),
-      cellCurrentBalance: Math.max(0, parseFloat(cellBalance) || 0),
-      cellMandatoryMonthly: Math.max(0, parseFloat(cellMonthly) || 0),
-      cellExtraPaymentNov: Math.max(0, parseFloat(cellExtra) || 0),
-    });
     onClose();
+  };
+
+  const handleAddDebt = () => {
+    if (!newDebtName.trim()) return;
+    addCustomDebt({
+      name: newDebtName.trim(),
+      monthlyQuota: Math.max(0, parseFloat(newDebtQuota) || 0),
+      remainingBalance: Math.max(0, parseFloat(newDebtBalance) || 0),
+      extraPaymentThisMonth: Math.max(0, parseFloat(newDebtExtra) || 0),
+      isActive: true,
+    });
+    setNewDebtName('');
+    setNewDebtQuota('');
+    setNewDebtBalance('');
+    setNewDebtExtra('');
   };
 
   return (
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Editar mis cifras"
-      subtitle="Ajusta tus ingresos, meta mensual libre y deudas estructurales"
+      title="Configurar mis cifras"
+      subtitle="Personaliza tus ingresos, meta libre y únicamente las deudas que tengas"
     >
-      <form onSubmit={handleSave} className="space-y-4">
+      <div className="space-y-4">
         <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
           <button
             type="button"
@@ -95,12 +110,12 @@ export function FinanceEditorSheet({
                 : 'text-[var(--text-secondary)]'
             }`}
           >
-            Deudas y Cuotas
+            Deudas y Cuotas ({debtsList.length})
           </button>
         </div>
 
         {section === 'INCOMES' ? (
-          <div className="space-y-3">
+          <form onSubmit={handleSaveIncomes} className="space-y-3">
             <div>
               <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
                 Nombre del panel
@@ -179,86 +194,195 @@ export function FinanceEditorSheet({
                 className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] font-mono tabular-nums"
               />
             </div>
-          </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-2">
+              <button
+                type="submit"
+                className="flex-1 min-h-[48px] rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-transform shadow-sm"
+              >
+                <Check className="w-4 h-4" />
+                <span>Guardar cambios</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  startFromScratch();
+                  onClose();
+                }}
+                className="min-h-[48px] px-4 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-rose)] flex items-center justify-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Empezar desde $0</span>
+              </button>
+            </div>
+          </form>
         ) : (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Cuota vehículo / moto
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={motoMonthly}
-                  onChange={(e) => setMotoMonthly(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] font-mono tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Cuota educación
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={uniMonthly}
-                  onChange={(e) => setUniMonthly(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] font-mono tabular-nums"
-                />
-              </div>
+          <div className="space-y-4">
+            <p className="text-xs text-[var(--text-secondary)]">
+              Agrega créditos, préstamos o cuotas recurrentes (ej. Vehículo, Educación, Préstamo). Si no tienes deudas, puedes eliminarlas todas.
+            </p>
+
+            {/* Lista dinámica de deudas */}
+            <div className="space-y-2.5 max-h-[38vh] overflow-y-auto pr-1">
+              {debtsList.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-dashed border-[var(--border-primary)] text-center text-xs text-[var(--text-tertiary)]">
+                  No tienes deudas o cuotas registradas ($0/mes).
+                </div>
+              ) : (
+                debtsList.map((debt) => (
+                  <div
+                    key={debt.id}
+                    className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        value={debt.name}
+                        onChange={(e) => updateCustomDebt(debt.id, { name: e.target.value })}
+                        className="font-semibold text-sm bg-transparent border-b border-transparent focus:border-[var(--accent-blue)] text-[var(--text-primary)] outline-none flex-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateCustomDebt(debt.id, { isActive: !debt.isActive })}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                          debt.isActive
+                            ? 'bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border-[var(--accent-teal)]/30'
+                            : 'bg-[var(--surface-raised)] text-[var(--text-tertiary)] border-[var(--border-primary)]'
+                        }`}
+                      >
+                        {debt.isActive ? 'Activa' : 'Pausada'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Eliminar ${debt.name}`}
+                        onClick={() => deleteCustomDebt(debt.id)}
+                        className="p-1.5 rounded-full text-[var(--text-tertiary)] hover:text-[var(--accent-rose)]"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <span className="text-[10px] text-[var(--text-tertiary)] block mb-0.5">Cuota mes</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          value={debt.monthlyQuota}
+                          onChange={(e) =>
+                            updateCustomDebt(debt.id, {
+                              monthlyQuota: Math.max(0, parseFloat(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-mono tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-[var(--text-tertiary)] block mb-0.5">Saldo total</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          value={debt.remainingBalance}
+                          onChange={(e) =>
+                            updateCustomDebt(debt.id, {
+                              remainingBalance: Math.max(0, parseFloat(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-mono tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-[var(--text-tertiary)] block mb-0.5">Abono extra</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          value={debt.extraPaymentThisMonth}
+                          onChange={(e) =>
+                            updateCustomDebt(debt.id, {
+                              extraPaymentThisMonth: Math.max(0, parseFloat(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-mono tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Saldo deuda prioritaria (ej. Celular)
-              </label>
+            {/* Formulario para agregar nueva deuda */}
+            <div className="p-3.5 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] space-y-2.5">
+              <span className="text-xs font-semibold text-[var(--text-primary)] block">
+                + Agregar nueva deuda o cuota
+              </span>
               <input
-                type="number"
-                inputMode="numeric"
-                value={cellBalance}
-                onChange={(e) => setCellBalance(e.target.value)}
-                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] font-mono tabular-nums"
+                type="text"
+                placeholder="Nombre (ej. Crédito libre, Estudio, Vehículo)"
+                value={newDebtName}
+                onChange={(e) => setNewDebtName(e.target.value)}
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-sm text-[var(--text-primary)]"
               />
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="Cuota/mes"
+                  value={newDebtQuota}
+                  onChange={(e) => setNewDebtQuota(e.target.value)}
+                  className="w-full min-h-[40px] px-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-mono"
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="Saldo total"
+                  value={newDebtBalance}
+                  onChange={(e) => setNewDebtBalance(e.target.value)}
+                  className="w-full min-h-[40px] px-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-mono"
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="Abono extra"
+                  value={newDebtExtra}
+                  onChange={(e) => setNewDebtExtra(e.target.value)}
+                  className="w-full min-h-[40px] px-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-mono"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleAddDebt}
+                disabled={!newDebtName.trim()}
+                className="w-full min-h-[42px] rounded-full bg-[var(--accent-blue)] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95 transition-all"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Agregar a mis deudas</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Cuota obligatoria
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={cellMonthly}
-                  onChange={(e) => setCellMonthly(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] font-mono tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Abono extra este mes
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={cellExtra}
-                  onChange={(e) => setCellExtra(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] font-mono tabular-nums"
-                />
-              </div>
+            <div className="flex items-center justify-between pt-1 text-xs text-[var(--text-secondary)]">
+              <span>
+                Total cuotas activas:{' '}
+                <strong className="text-[var(--text-primary)] font-mono">
+                  {formatCop(
+                    debtsList
+                      .filter((d) => d.isActive)
+                      .reduce((sum, d) => sum + d.monthlyQuota + d.extraPaymentThisMonth, 0)
+                  )}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[40px] px-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold"
+              >
+                Listo
+              </button>
             </div>
           </div>
         )}
-
-        <button
-          type="submit"
-          className="w-full min-h-[48px] rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-transform shadow-sm mt-2"
-        >
-          <Check className="w-4 h-4" />
-          <span>Guardar cambios</span>
-        </button>
-      </form>
+      </div>
     </BottomSheet>
   );
 }

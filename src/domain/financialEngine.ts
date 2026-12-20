@@ -1,7 +1,47 @@
-import { FinancialState, CreditCardAccount } from '@/types/finance';
+import { FinancialState, CreditCardAccount, CustomDebtItem } from '@/types/finance';
+
+export function getConsolidatedDebts(state: FinancialState): CustomDebtItem[] {
+  if (state.customDebts !== undefined) {
+    return state.customDebts;
+  }
+  const { debts } = state;
+  const items: CustomDebtItem[] = [];
+  if (debts.motoMonthly > 0) {
+    items.push({
+      id: 'debt-moto',
+      name: 'Crédito Vehículo',
+      monthlyQuota: debts.motoMonthly,
+      remainingBalance: 0,
+      extraPaymentThisMonth: 0,
+      isActive: true,
+    });
+  }
+  if (debts.uniMonthly > 0) {
+    items.push({
+      id: 'debt-uni',
+      name: 'Educación',
+      monthlyQuota: debts.uniMonthly,
+      remainingBalance: 0,
+      extraPaymentThisMonth: 0,
+      isActive: true,
+    });
+  }
+  if (debts.cellCurrentBalance > 0 || debts.cellMandatoryMonthly > 0 || debts.cellExtraPaymentNov > 0) {
+    items.push({
+      id: 'debt-priority',
+      name: 'Deuda Prioritaria',
+      monthlyQuota: debts.cellMandatoryMonthly,
+      remainingBalance: debts.cellCurrentBalance,
+      extraPaymentThisMonth: debts.cellExtraPaymentNov,
+      isPriority: true,
+      isActive: true,
+    });
+  }
+  return items;
+}
 
 export function getConsolidatedCards(state: FinancialState): CreditCardAccount[] {
-  if (state.cards && state.cards.length > 0) {
+  if (state.cards !== undefined) {
     return state.cards;
   }
   const purchases = state.nuCreditPurchases || [];
@@ -124,7 +164,7 @@ export function calculateInstallmentPayment(totalAmount: number, installments: n
  * 1. Auditor del Mes Actual (Noviembre 2026)
  */
 export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult {
-  const { incomes, fixedExpenses, debts, nuStatements, specialExpenseNovMode, targetMonthlyBuffer, pocketExpenses, customSpecialExpenses = [] } = state;
+  const { incomes, fixedExpenses, nuStatements, specialExpenseNovMode, targetMonthlyBuffer, pocketExpenses, customSpecialExpenses = [] } = state;
 
   // Ingresos Noviembre: Salario + Ahorro + Extras + Apple Pay
   const totalIncome = incomes.salary + incomes.savingsNov + incomes.extras + (incomes.applePayIngresos || 0);
@@ -134,10 +174,12 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
     .filter((f) => f.isActive)
     .reduce((acc, f) => acc + f.amount, 0);
 
-  // Cuotas y Deudas Estructurales Noviembre:
-  // Moto: $316.732 | Uni: $200.000 | Celular: $224.000 cuota + $800.000 abono extra = $1.024.000
-  const cellPaymentNov = debts.cellMandatoryMonthly + debts.cellExtraPaymentNov;
-  const cuotasAndDebtsTotal = debts.motoMonthly + debts.uniMonthly + cellPaymentNov;
+  // Cuotas y Deudas Estructurales (dinámicas o heredadas)
+  const activeDebts = getConsolidatedDebts(state).filter((d) => d.isActive);
+  const cuotasAndDebtsTotal = activeDebts.reduce(
+    (sum, d) => sum + (d.monthlyQuota || 0) + (d.extraPaymentThisMonth || 0),
+    0
+  );
 
   // Pago Tarjetas de Crédito: suma de pagos mínimos de tarjetas activas o extracto base
   const nuPayment =
@@ -208,7 +250,7 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
  * 2. Radar de Viabilidad del Mes Siguiente (Diciembre 2026 con Prima)
  */
 export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarResult {
-  const { incomes, fixedExpenses, debts, nuStatements, specialExpenseNovMode, targetMonthlyBuffer, customSpecialExpenses = [] } = state;
+  const { incomes, fixedExpenses, nuStatements, specialExpenseNovMode, targetMonthlyBuffer, customSpecialExpenses = [] } = state;
 
   // Ingresos Diciembre Base: Salario + Prima Legal
   const baseIncome = incomes.salary + incomes.primaDic + (incomes.applePayIngresos || 0);
@@ -220,9 +262,10 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
     .filter((f) => f.isActive)
     .reduce((acc, f) => acc + f.amount, 0);
 
-  // Cuotas y Deudas Estructurales Diciembre:
-  // Moto: $316.732 | Uni (Cuota 5/9): $200.000 | Celular (Cuota obligatoria): $224.000
-  const cuotasAndDebts = debts.motoMonthly + debts.uniMonthly + debts.cellMandatoryMonthly;
+  // Cuotas y Deudas Estructurales Mes Siguiente (solo cuotas mensuales activas, sin abono extra único)
+  const cuotasAndDebts = getConsolidatedDebts(state)
+    .filter((d) => d.isActive)
+    .reduce((sum, d) => sum + (d.monthlyQuota || 0), 0);
 
   // Extracto Nu Enero (Corte 15 Dic / Pago 4 Ene con plata de Dic):
   // Base $682.030 + (si el gasto de $350k fue a 3 cuotas, primera cuota de $121.500)

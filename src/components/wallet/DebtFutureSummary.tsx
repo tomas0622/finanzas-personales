@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { generatePayoffSchedule, getConsolidatedCards, formatCop } from '@/domain/financialEngine';
+import { generatePayoffSchedule, getConsolidatedCards, getConsolidatedDebts, formatCop } from '@/domain/financialEngine';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { DebtLiquidationTable } from '@/components/revolut/DebtLiquidationTable';
 import { StatementUploader } from '@/components/revolut/StatementUploader';
@@ -13,7 +13,10 @@ export function DebtFutureSummary() {
   const { state } = useFinance();
   const schedule = generatePayoffSchedule(state);
   const cards = getConsolidatedCards(state);
+  const debtsList = getConsolidatedDebts(state).filter((d) => d.isActive);
   const totalCardDebt = cards.reduce((sum, c) => sum + c.totalDebt, 0);
+  const totalOtherDebtBalance = debtsList.reduce((sum, d) => sum + d.remainingBalance, 0);
+  const totalMonthlyQuotas = debtsList.reduce((sum, d) => sum + d.monthlyQuota + d.extraPaymentThisMonth, 0);
 
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
   const [isUploaderOpen, setIsUploaderOpen] = useState(false);
@@ -47,12 +50,14 @@ export function DebtFutureSummary() {
       {/* 3 datos clave limpios */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-secondary)]">
-          <span className="text-[11px] text-[var(--text-secondary)] block">Deuda prioritaria</span>
+          <span className="text-[11px] text-[var(--text-secondary)] block">Saldo en deudas ({debtsList.length})</span>
           <span className="text-lg font-mono font-bold text-[var(--text-primary)] tabular-nums block mt-0.5">
-            {formatCop(state.debts.cellCurrentBalance)}
+            {formatCop(totalOtherDebtBalance)}
           </span>
           <span className="text-[11px] text-[var(--accent-teal)] font-medium block mt-1">
-            Estimado a $0 en {schedule.cellMonthsToZero} meses
+            {totalOtherDebtBalance > 0
+              ? `Estimado a $0 en ${schedule.cellMonthsToZero} meses`
+              : 'Sin saldo pendiente'}
           </span>
         </div>
 
@@ -62,17 +67,21 @@ export function DebtFutureSummary() {
             {formatCop(totalCardDebt)}
           </span>
           <span className="text-[11px] text-[var(--accent-blue)] font-medium block mt-1">
-            Amortizado en {schedule.nuMonthsToZero} meses
+            {totalCardDebt > 0
+              ? `Amortizado en ${schedule.nuMonthsToZero} meses`
+              : 'Sin deuda en tarjetas'}
           </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-secondary)]">
-          <span className="text-[11px] text-[var(--text-secondary)] block">Cuotas fijas (Vehículo + Edu)</span>
+          <span className="text-[11px] text-[var(--text-secondary)] block">Cuotas activas del mes</span>
           <span className="text-lg font-mono font-bold text-[var(--text-primary)] tabular-nums block mt-0.5">
-            {formatCop(state.debts.motoMonthly + state.debts.uniMonthly)}/mes
+            {formatCop(totalMonthlyQuotas)}/mes
           </span>
           <span className="text-[11px] text-[var(--text-tertiary)] block mt-1">
-            Educación cuota {state.debts.uniCurrentInstallment}/{state.debts.uniTotalInstallments}
+            {debtsList.length > 0
+              ? debtsList.map((d) => d.name).slice(0, 2).join(' · ')
+              : 'Toca "Editar deudas" para agregar'}
           </span>
         </div>
       </div>

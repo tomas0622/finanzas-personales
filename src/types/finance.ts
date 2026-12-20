@@ -116,6 +116,16 @@ export interface DebtData {
   cellExtraPaymentNov: number; // $800.000
 }
 
+export interface CustomDebtItem {
+  id: string;
+  name: string;
+  monthlyQuota: number;
+  remainingBalance: number;
+  extraPaymentThisMonth: number;
+  isPriority?: boolean;
+  isActive: boolean;
+}
+
 export interface FinancialState {
   appTitle: string;
   theme: 'dark' | 'light';
@@ -127,6 +137,7 @@ export interface FinancialState {
   customSpecialExpenses: SpecialExpenseDynamic[]; // Gastos simulados y registrados libremente
   loadedStatements: LoadedStatement[]; // Historial de extractos cargados
   debts: DebtData;
+  customDebts?: CustomDebtItem[];
   nuStatements: NuStatement[];
   nuCreditPurchases: CreditPurchase[];
   cards?: CreditCardAccount[];

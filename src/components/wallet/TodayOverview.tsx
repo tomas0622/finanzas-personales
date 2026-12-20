@@ -10,15 +10,15 @@ import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
-  Plus,
+  ArrowRight,
   SlidersHorizontal,
 } from 'lucide-react';
 
 interface TodayOverviewProps {
-  onQuickAdd: () => void;
+  onGoToExpenses: () => void;
 }
 
-export function TodayOverview({ onQuickAdd }: TodayOverviewProps) {
+export function TodayOverview({ onGoToExpenses }: TodayOverviewProps) {
   const { state } = useFinance();
   const current = calculateCurrentMonth(state);
 
@@ -124,11 +124,11 @@ export function TodayOverview({ onQuickAdd }: TodayOverviewProps) {
 
             <button
               type="button"
-              onClick={onQuickAdd}
-              className="min-h-[42px] px-4 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition-transform shadow-sm shrink-0"
+              onClick={onGoToExpenses}
+              className="min-h-[40px] px-4 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition-transform shadow-sm shrink-0"
             >
-              <Plus className="w-4 h-4" />
-              <span>Anotar gasto</span>
+              <span>Ver en Gastos</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 

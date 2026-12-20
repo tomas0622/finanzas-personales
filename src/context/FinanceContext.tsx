@@ -11,10 +11,11 @@ import {
   CreditCardAccount,
   CreditPurchase,
   DebtData,
+  CustomDebtItem,
 } from '@/types/finance';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from '@/domain/jsonValidator';
-import { getConsolidatedCards } from '@/domain/financialEngine';
+import { getConsolidatedCards, getConsolidatedDebts } from '@/domain/financialEngine';
 
 interface FinanceContextType {
   state: FinancialState;
@@ -38,6 +39,10 @@ interface FinanceContextType {
   deleteCard: (id: string) => void;
   addCardPurchase: (cardId: string, purchase: Omit<CreditPurchase, 'id'>) => void;
   updateDebts: (patch: Partial<DebtData>) => void;
+  addCustomDebt: (debt: Omit<CustomDebtItem, 'id'>) => void;
+  updateCustomDebt: (id: string, patch: Partial<CustomDebtItem>) => void;
+  deleteCustomDebt: (id: string) => void;
+  startFromScratch: () => void;
   toggleTheme: () => void;
   updateAppTitle: (title: string) => void;
   updateTargetBuffer: (amount: number) => void;
@@ -63,9 +68,11 @@ function normalizeState(raw: Partial<FinancialState>, themeOverride?: 'dark' | '
     loadedStatements: raw.loadedStatements || [],
   };
   const cards = getConsolidatedCards(merged);
+  const customDebts = getConsolidatedDebts(merged);
   return {
     ...merged,
     cards,
+    customDebts,
     activeCardId: merged.activeCardId && cards.some((c) => c.id === merged.activeCardId) ? merged.activeCardId : cards[0]?.id,
   };
 }
@@ -380,6 +387,67 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const addCustomDebt = useCallback((debt: Omit<CustomDebtItem, 'id'>) => {
+    const newDebt: CustomDebtItem = {
+      ...debt,
+      id: `debt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    setState((prev) => ({
+      ...prev,
+      customDebts: [...getConsolidatedDebts(prev), newDebt],
+    }));
+  }, []);
+
+  const updateCustomDebt = useCallback((id: string, patch: Partial<CustomDebtItem>) => {
+    setState((prev) => ({
+      ...prev,
+      customDebts: getConsolidatedDebts(prev).map((d) => (d.id === id ? { ...d, ...patch } : d)),
+    }));
+  }, []);
+
+  const deleteCustomDebt = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      customDebts: getConsolidatedDebts(prev).filter((d) => d.id !== id),
+    }));
+  }, []);
+
+  const startFromScratch = useCallback(() => {
+    setState((prev) => ({
+      ...INITIAL_FINANCIAL_STATE,
+      theme: prev.theme,
+      appTitle: prev.appTitle === 'MI FINANZA' ? 'MI FINANZA' : prev.appTitle,
+      targetMonthlyBuffer: 0,
+      incomes: {
+        salary: 0,
+        savingsNov: 0,
+        primaDic: 0,
+        extras: 0,
+        savingsDic: 0,
+        applePayIngresos: 0,
+      },
+      fixedExpenses: [],
+      pocketExpenses: [],
+      customSpecialExpenses: [],
+      loadedStatements: [],
+      customDebts: [],
+      debts: {
+        motoMonthly: 0,
+        uniMonthly: 0,
+        uniCurrentInstallment: 0,
+        uniTotalInstallments: 0,
+        cellCurrentBalance: 0,
+        cellRateMv: 0,
+        cellMandatoryMonthly: 0,
+        cellExtraPaymentNov: 0,
+      },
+      nuStatements: [],
+      nuCreditPurchases: [],
+      cards: [],
+      activeCardId: undefined,
+    }));
+  }, []);
+
   const importJson = useCallback((jsonString: string): boolean => {
     const validation = validateFinancialJson(jsonString);
     if (!validation.isValid || !validation.parsed) {
@@ -413,6 +481,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         deleteCard,
         addCardPurchase,
         updateDebts,
+        addCustomDebt,
+        updateCustomDebt,
+        deleteCustomDebt,
+        startFromScratch,
         toggleTheme,
         updateAppTitle,
         updateTargetBuffer,

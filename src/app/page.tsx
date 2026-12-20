@@ -7,6 +7,8 @@ import { Header } from '@/components/revolut/Header';
 import { TodayOverview } from '@/components/wallet/TodayOverview';
 import { BankWalletCarousel } from '@/components/wallet/BankWalletCarousel';
 import { DebtFutureSummary } from '@/components/wallet/DebtFutureSummary';
+import { GettingStartedGuideSheet } from '@/components/wallet/GettingStartedGuideSheet';
+import { FinanceEditorSheet } from '@/components/wallet/FinanceEditorSheet';
 import { PocketTracker } from '@/components/revolut/PocketTracker';
 import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
@@ -33,6 +35,7 @@ import {
   Plus,
   Layers,
   ChevronRight,
+  BookOpen,
 } from 'lucide-react';
 
 const TABS: { id: MobileTabId; label: string; icon: React.ReactNode }[] = [
@@ -48,6 +51,9 @@ function DashboardContent() {
   const [isJsonGuideOpen, setIsJsonGuideOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [isCardDetailsOpen, setIsCardDetailsOpen] = useState(false);
+  const [isGettingStartedOpen, setIsGettingStartedOpen] = useState(false);
+  const [isIncomesEditorOpen, setIsIncomesEditorOpen] = useState(false);
+  const [expenseViewMode, setExpenseViewMode] = useState<'ALL' | 'MONTH' | 'FIXED'>('ALL');
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<MobileTabId>('hoy');
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
@@ -155,6 +161,14 @@ function DashboardContent() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                onClick={() => setIsGettingStartedOpen(true)}
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[var(--accent-blue-soft)] text-[var(--accent-blue)] font-semibold hover:opacity-90 transition-all inline-flex items-center gap-1"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Guía de inicio</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setIsJsonGuideOpen(true)}
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold hover:opacity-90 transition-all"
               >
@@ -187,7 +201,7 @@ function DashboardContent() {
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              <TodayOverview onQuickAdd={() => setIsQuickAddOpen(true)} />
+              <TodayOverview onGoToExpenses={() => handleSelectTab('gastos')} />
             </motion.div>
           )}
 
@@ -200,10 +214,48 @@ function DashboardContent() {
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
-                <PocketTracker />
+              {/* Explicación clara: Gastos de este mes vs. Gastos Fijos */}
+              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setExpenseViewMode(expenseViewMode === 'MONTH' ? 'ALL' : 'MONTH')}
+                    className={`text-left p-4 rounded-2xl border transition-all ${
+                      expenseViewMode === 'MONTH'
+                        ? 'bg-[var(--accent-teal-soft)] border-[var(--accent-teal)]'
+                        : 'bg-[var(--surface-raised)] border-[var(--border-primary)] hover:border-[var(--border-active)]'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-[var(--text-primary)] block">
+                      1. Gastos de este mes (Bolsillo diario)
+                    </span>
+                    <span className="text-[11px] text-[var(--text-secondary)] block mt-0.5 leading-relaxed">
+                      Compras sueltas de hoy (almuerzo, café, Uber, salidas). Se descuentan solo de tu meta libre de este mes.
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setExpenseViewMode(expenseViewMode === 'FIXED' ? 'ALL' : 'FIXED')}
+                    className={`text-left p-4 rounded-2xl border transition-all ${
+                      expenseViewMode === 'FIXED'
+                        ? 'bg-[var(--accent-blue-soft)] border-[var(--accent-blue)]'
+                        : 'bg-[var(--surface-raised)] border-[var(--border-primary)] hover:border-[var(--border-active)]'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-[var(--text-primary)] block">
+                      2. Gastos Fijos (Todos los meses)
+                    </span>
+                    <span className="text-[11px] text-[var(--text-secondary)] block mt-0.5 leading-relaxed">
+                      Pagos fijos que se repiten cada mes (arriendo, servicios, celular, suscripciones). Reducen tu base mensual.
+                    </span>
+                  </button>
+                </div>
+
+                {(expenseViewMode === 'ALL' || expenseViewMode === 'MONTH') && <PocketTracker />}
               </div>
-              <FixedExpensesTable />
+
+              {(expenseViewMode === 'ALL' || expenseViewMode === 'FIXED') && <FixedExpensesTable />}
             </motion.div>
           )}
 
@@ -258,7 +310,15 @@ function DashboardContent() {
               <DebtFutureSummary />
 
               {/* Accesos Rápidos de Utilidad */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsGettingStartedOpen(true)}
+                  className="min-h-[46px] px-4 rounded-2xl bg-[var(--accent-blue-soft)] border border-[var(--accent-blue)]/25 text-xs font-semibold text-[var(--accent-blue)] flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>Guía de inicio</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsJsonGuideOpen(true)}
@@ -344,6 +404,22 @@ function DashboardContent() {
       <JsonGuideModal
         isOpen={isJsonGuideOpen}
         onClose={() => setIsJsonGuideOpen(false)}
+      />
+
+      <GettingStartedGuideSheet
+        isOpen={isGettingStartedOpen}
+        onClose={() => setIsGettingStartedOpen(false)}
+        onOpenIncomesEditor={() => setIsIncomesEditorOpen(true)}
+        onGoToExpenses={() => handleSelectTab('gastos')}
+        onGoToCards={() => handleSelectTab('tarjeta')}
+        onGoToFuture={() => handleSelectTab('futuro')}
+        onOpenJsonGuide={() => setIsJsonGuideOpen(true)}
+      />
+
+      <FinanceEditorSheet
+        isOpen={isIncomesEditorOpen}
+        onClose={() => setIsIncomesEditorOpen(false)}
+        initialSection="INCOMES"
       />
     </div>
   );
