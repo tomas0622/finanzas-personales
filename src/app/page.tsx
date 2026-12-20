@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FinanceProvider, useFinance } from '@/context/FinanceContext';
-import { SmoothScrollProvider } from '@/providers/SmoothScrollProvider';
 import { Header } from '@/components/revolut/Header';
 import { TodayOverview } from '@/components/wallet/TodayOverview';
 import { BankWalletCarousel } from '@/components/wallet/BankWalletCarousel';
@@ -353,9 +352,7 @@ function DashboardContent() {
 export default function Page() {
   return (
     <FinanceProvider>
-      <SmoothScrollProvider>
-        <DashboardContent />
-      </SmoothScrollProvider>
+      <DashboardContent />
     </FinanceProvider>
   );
 }

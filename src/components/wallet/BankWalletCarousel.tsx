@@ -142,6 +142,7 @@ export function BankWalletCarousel({ compact = false }: BankWalletCarouselProps)
                 aria-roledescription="slide"
                 aria-label={`${idx + 1} de ${cards.length}`}
                 onClick={() => setDetailCard(card)}
+                style={{ background: bank.gradientCss }}
                 className={`wallet-carousel-slide shrink-0 cursor-pointer rounded-[22px] p-5 text-white bg-gradient-to-br ${
                   bank.gradientClass
                 } border transition-transform active:scale-[0.98] ${

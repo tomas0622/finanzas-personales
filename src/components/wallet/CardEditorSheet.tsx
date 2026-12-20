@@ -130,6 +130,7 @@ export function CardEditorSheet({ isOpen, onClose, editingCard }: CardEditorShee
                   }`}
                 >
                   <span
+                    style={{ background: b.gradientCss }}
                     className={`w-7 h-7 rounded-lg bg-gradient-to-br ${b.gradientClass} text-white text-[10px] font-bold flex items-center justify-center shrink-0`}
                   >
                     {b.logoText}

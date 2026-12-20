@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { FinancialState } from '@/types/finance';
 
 export interface JsonValidationResult {
@@ -12,6 +13,36 @@ export interface JsonValidationResult {
   };
 }
 
+const FixedExpenseSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Falta el nombre ("name") en un gasto fijo.'),
+    amount: z
+      .number()
+      .finite()
+      .min(0, 'El monto ("amount") debe ser un número >= 0.'),
+  })
+  .passthrough();
+
+const FinancialJsonSchema = z
+  .object({
+    appTitle: z.string().optional(),
+    incomes: z
+      .object({
+        salary: z
+          .number()
+          .finite()
+          .min(0, 'El campo "incomes.salary" debe ser un número mayor o igual a 0.'),
+      })
+      .passthrough(),
+    fixedExpenses: z.array(FixedExpenseSchema),
+    targetMonthlyBuffer: z.number().finite().min(0).optional(),
+    debts: z.object({}).passthrough().optional(),
+    nuStatements: z.array(z.unknown()).optional(),
+    nuCreditPurchases: z.array(z.unknown()).optional(),
+    cards: z.array(z.unknown()).optional(),
+  })
+  .passthrough();
+
 /**
  * Limpia delimitadores Markdown (ej. ```json ... ```) si el usuario pegó la respuesta directa de una AI.
  */
@@ -19,6 +50,33 @@ function stripMarkdownCodeFence(raw: string): string {
   const trimmed = raw.trim();
   const fenceMatch = trimmed.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
   return fenceMatch ? fenceMatch[1].trim() : trimmed;
+}
+
+function formatZodIssue(issue: z.ZodIssue, rawObj: Record<string, unknown>): string {
+  const path = issue.path;
+  if (path[0] === 'incomes' && path[1] === 'salary') {
+    return 'El campo "incomes.salary" debe ser un número mayor o igual a 0 (sin puntos ni comas).';
+  }
+  if (path[0] === 'incomes') {
+    return 'Falta el objeto obligatorio "incomes" (ej. { "salary": 3500000, ... }).';
+  }
+  if (path[0] === 'fixedExpenses') {
+    if (typeof path[1] === 'number' && Array.isArray(rawObj.fixedExpenses)) {
+      const item = rawObj.fixedExpenses[path[1]] as Record<string, unknown> | undefined;
+      const itemName = typeof item?.name === 'string' && item.name.trim() ? item.name : `ítem #${path[1]}`;
+      if (path[2] === 'amount') {
+        return `El monto ("amount") de "${itemName}" debe ser un número >= 0.`;
+      }
+      if (path[2] === 'name') {
+        return `Falta el nombre ("name") en fixedExpenses[${path[1]}].`;
+      }
+    }
+    return 'Falta la lista obligatoria "fixedExpenses" (debe ser un arreglo [ ... ]).';
+  }
+  if (path[0] === 'targetMonthlyBuffer') {
+    return 'El campo "targetMonthlyBuffer" debe ser un número >= 0.';
+  }
+  return `Campo "${path.join('.') || 'raíz'}" inválido: ${issue.message}`;
 }
 
 export function validateFinancialJson(rawInput: string): JsonValidationResult {
@@ -46,75 +104,25 @@ export function validateFinancialJson(rawInput: string): JsonValidationResult {
     };
   }
 
-  const obj = data as Record<string, unknown>;
-
-  if (!obj.incomes || typeof obj.incomes !== 'object' || Array.isArray(obj.incomes)) {
+  const result = FinancialJsonSchema.safeParse(data);
+  if (!result.success) {
+    const firstIssue = result.error.issues[0];
     return {
       isValid: false,
-      error: 'Falta el objeto obligatorio "incomes" (ej. { "salary": 3500000, ... }).',
+      error: formatZodIssue(firstIssue, data as Record<string, unknown>),
     };
   }
 
-  const incomes = obj.incomes as Record<string, unknown>;
-  if (typeof incomes.salary !== 'number' || Number.isNaN(incomes.salary) || incomes.salary < 0) {
-    return {
-      isValid: false,
-      error: 'El campo "incomes.salary" debe ser un número mayor o igual a 0 (sin puntos ni comas).',
-    };
-  }
-
-  if (!Array.isArray(obj.fixedExpenses)) {
-    return {
-      isValid: false,
-      error: 'Falta la lista obligatoria "fixedExpenses" (debe ser un arreglo [ ... ]).',
-    };
-  }
-
-  for (let i = 0; i < obj.fixedExpenses.length; i++) {
-    const item = obj.fixedExpenses[i] as Record<string, unknown> | null;
-    if (!item || typeof item !== 'object') {
-      return { isValid: false, error: `El elemento fixedExpenses[${i}] debe ser un objeto.` };
-    }
-    if (typeof item.name !== 'string' || !item.name.trim()) {
-      return { isValid: false, error: `Falta el nombre ("name") en fixedExpenses[${i}].` };
-    }
-    if (typeof item.amount !== 'number' || Number.isNaN(item.amount) || item.amount < 0) {
-      return {
-        isValid: false,
-        error: `El monto ("amount") de "${item.name}" debe ser un número >= 0.`,
-      };
-    }
-  }
-
-  if (obj.targetMonthlyBuffer !== undefined) {
-    if (typeof obj.targetMonthlyBuffer !== 'number' || Number.isNaN(obj.targetMonthlyBuffer) || obj.targetMonthlyBuffer < 0) {
-      return {
-        isValid: false,
-        error: 'El campo "targetMonthlyBuffer" debe ser un número >= 0.',
-      };
-    }
-  }
-
-  if (obj.debts !== undefined && (typeof obj.debts !== 'object' || obj.debts === null || Array.isArray(obj.debts))) {
-    return { isValid: false, error: 'El campo "debts" debe ser un objeto válido.' };
-  }
-
-  if (obj.nuStatements !== undefined && !Array.isArray(obj.nuStatements)) {
-    return { isValid: false, error: 'El campo "nuStatements" debe ser un arreglo [ ... ].' };
-  }
-
-  if (obj.nuCreditPurchases !== undefined && !Array.isArray(obj.nuCreditPurchases)) {
-    return { isValid: false, error: 'El campo "nuCreditPurchases" debe ser un arreglo [ ... ].' };
-  }
+  const parsed = result.data;
 
   return {
     isValid: true,
-    parsed: obj as Partial<FinancialState>,
+    parsed: parsed as unknown as Partial<FinancialState>,
     summary: {
-      appTitle: typeof obj.appTitle === 'string' && obj.appTitle.trim() ? obj.appTitle.trim() : 'MI FINANZA',
-      salary: incomes.salary,
-      fixedCount: obj.fixedExpenses.length,
-      nuPurchasesCount: Array.isArray(obj.nuCreditPurchases) ? obj.nuCreditPurchases.length : 0,
+      appTitle: typeof parsed.appTitle === 'string' && parsed.appTitle.trim() ? parsed.appTitle.trim() : 'MI FINANZA',
+      salary: parsed.incomes.salary,
+      fixedCount: parsed.fixedExpenses.length,
+      nuPurchasesCount: Array.isArray(parsed.nuCreditPurchases) ? parsed.nuCreditPurchases.length : 0,
     },
   };
 }

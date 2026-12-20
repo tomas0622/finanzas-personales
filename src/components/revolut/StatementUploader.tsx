@@ -103,9 +103,9 @@ export function StatementUploader() {
       // Cargar dinámicamente pdfjs-dist en el cliente
       const pdfjsLib = await import('pdfjs-dist');
       
-      // Asignar worker si está disponible o configurar compatibilidad
+      // Asignar worker local en /public para funcionar 100% offline
       if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
       }
 
       const loadingTask = pdfjsLib.getDocument({
