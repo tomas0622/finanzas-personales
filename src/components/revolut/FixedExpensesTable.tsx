@@ -176,8 +176,129 @@ export function FixedExpensesTable() {
           </form>
         )}
 
-        {/* Tabla Checklist de Fijos */}
-        <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] overflow-hidden shadow-sm">
+        {/* MÓVIL: Lista Táctil estilo iOS (Cero scroll horizontal) */}
+        <div className="md:hidden space-y-3">
+          {state.fixedExpenses.map((f) => (
+            <div
+              key={f.id}
+              className={`bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[20px] p-4 space-y-3 transition-opacity ${
+                !f.isActive ? 'opacity-50' : ''
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => toggleFixedExpensePaid(f.id)}
+                  disabled={!f.isActive}
+                  className="flex items-center gap-3 text-left min-h-[44px] flex-1"
+                >
+                  {f.isPaid ? (
+                    <CheckSquare className="w-5 h-5 text-[#00A87E] shrink-0" />
+                  ) : (
+                    <Square className="w-5 h-5 text-[var(--text-tertiary)] shrink-0" />
+                  )}
+                  <div>
+                    <span className={`text-sm font-semibold text-[var(--text-primary)] block ${!f.isActive ? 'line-through' : ''}`}>
+                      {f.name}
+                    </span>
+                    <span className="text-[11px] font-mono text-[var(--text-tertiary)]">
+                      {f.isPaid ? 'Pagado' : 'Pendiente'} {f.category ? `· ${f.category}` : ''}
+                    </span>
+                  </div>
+                </button>
+
+                <div className="text-right">
+                  {editingId === f.id ? (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        value={editAmountStr}
+                        onChange={(e) => setEditAmountStr(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(f.id)}
+                        autoFocus
+                        className="w-28 px-2.5 py-1.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--accent-blue)] text-right font-mono text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEdit(f.id)}
+                        className="min-w-[36px] min-h-[36px] rounded-xl bg-[#00A87E] text-black flex items-center justify-center"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(f.id, f.amount)}
+                      className="min-h-[40px] px-2 font-mono font-bold text-base text-[var(--text-primary)] tabular-nums inline-flex items-center gap-1.5"
+                    >
+                      <span>{formatCop(f.amount)}</span>
+                      <Edit2 className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-primary)]">
+                {/* Débito vs Crédito */}
+                <div className="inline-flex rounded-full p-1 bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
+                  <button
+                    type="button"
+                    onClick={() => setFixedExpenseMethod(f.id, 'CASH')}
+                    className={`min-h-[32px] px-3 rounded-full text-xs font-medium transition-all ${
+                      f.paymentMethod === 'CASH'
+                        ? 'bg-[var(--text-primary)] text-[var(--text-inverted)] font-semibold'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Débito
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFixedExpenseMethod(f.id, 'NU')}
+                    className={`min-h-[32px] px-3 rounded-full text-xs font-medium transition-all ${
+                      f.paymentMethod === 'NU'
+                        ? 'bg-[#820AD1] text-white font-semibold'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Crédito
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleFixedExpenseActive(f.id)}
+                    aria-label={f.isActive ? 'Desactivar gasto' : 'Activar gasto'}
+                    className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
+                      f.isActive ? 'bg-[#00A87E]' : 'bg-[var(--surface-sunken)] border border-[var(--border-primary)]'
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                        f.isActive ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => deleteFixedExpense(f.id)}
+                    aria-label="Eliminar rubro"
+                    className="min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-[var(--text-tertiary)] hover:text-[#E61E49]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* ESCRITORIO: Tabla Checklist de Fijos */}
+        <div className="hidden md:block bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>

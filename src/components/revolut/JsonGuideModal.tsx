@@ -152,8 +152,11 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[26px] p-6 sm:p-8 space-y-5 shadow-2xl relative">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full sm:max-w-3xl max-h-[90vh] overflow-y-auto bg-[var(--surface-raised)] border-t sm:border border-[var(--border-primary)] rounded-t-[28px] sm:rounded-[26px] p-6 sm:p-8 space-y-5 shadow-2xl relative safe-bottom">
+        <div className="flex justify-center sm:hidden -mt-2 mb-1">
+          <div className="w-10 h-1.5 rounded-full bg-[var(--border-active)] opacity-60" />
+        </div>
         
         <button
           type="button"

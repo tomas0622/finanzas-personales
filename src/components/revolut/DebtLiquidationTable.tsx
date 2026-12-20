@@ -111,8 +111,60 @@ export function DebtLiquidationTable() {
           </div>
         </div>
 
-        {/* Tabla Multi-Mes */}
-        <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] overflow-hidden shadow-sm">
+        {/* MÓVIL: Tarjetas Multi-Mes */}
+        <div className="md:hidden space-y-3">
+          {schedule.rows.map((row, idx) => {
+            const isCurrentMonth = idx === 0;
+            return (
+              <div
+                key={row.monthName}
+                className={`bg-[var(--surface-raised)] border rounded-[20px] p-4 space-y-3 shadow-sm ${
+                  isCurrentMonth ? 'border-[var(--accent-blue)]' : 'border-[var(--border-primary)]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">{row.monthName}</span>
+                    {isCurrentMonth && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[#00A87E] font-bold">
+                        Actual
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs font-mono text-[var(--text-secondary)] tabular-nums">
+                    Ingresos: {formatCop(row.income)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs font-mono tabular-nums pt-2 border-t border-[var(--border-primary)]">
+                  <div>
+                    <span className="text-[10px] text-[var(--text-tertiary)] block">Pago Nu</span>
+                    <span className="font-semibold text-[var(--text-primary)]">{formatCop(row.nuPayment)}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-[var(--text-tertiary)] block">Pago Celular</span>
+                    <span className="font-semibold text-[#00A87E]">{formatCop(row.cellPayment)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[var(--text-tertiary)] block">Saldo Celular</span>
+                    <span className="font-bold text-[var(--text-primary)]">
+                      {row.isCellPaidOff ? '$0 (Pagado)' : formatCop(row.cellEndingBalance)}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-[var(--text-tertiary)] block">Saldo Nu</span>
+                    <span className="font-bold text-[var(--text-primary)]">
+                      {row.isNuPaidOff ? '$0 (Pagado)' : formatCop(row.nuEndingBalance)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* ESCRITORIO: Tabla Multi-Mes */}
+        <div className="hidden md:block bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>

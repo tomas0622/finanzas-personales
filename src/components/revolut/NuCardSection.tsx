@@ -239,7 +239,44 @@ export function NuCardSection() {
             </span>
           </div>
 
-          <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] overflow-hidden shadow-sm">
+          {/* MÓVIL: Tarjetas de Compras en Cuotas */}
+          <div className="md:hidden space-y-3">
+            {nuCreditPurchases.map((p) => {
+              const remainingMonths = p.totalInstallments - p.currentInstallment + 1;
+              return (
+                <div
+                  key={p.id}
+                  className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[20px] p-4 space-y-2.5 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-sm font-semibold text-[var(--text-primary)] block">{p.merchant}</span>
+                      <span className="text-[11px] font-mono text-[var(--text-secondary)]">
+                        Cuota {p.currentInstallment} de {p.totalInstallments} · Restan {remainingMonths}m
+                      </span>
+                    </div>
+                    <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-secondary)]">
+                      {p.interestRateMv === 0 ? '0% M.V.' : `~${p.interestRateMv}% M.V.`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-primary)] text-xs font-mono tabular-nums">
+                    <div>
+                      <span className="text-[var(--text-tertiary)] block text-[10px]">Cuota mes</span>
+                      <span className="font-semibold text-[var(--text-primary)]">{formatCop(p.monthlyAmount)}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[var(--text-tertiary)] block text-[10px]">Saldo restante</span>
+                      <span className="font-bold text-[var(--text-primary)]">{formatCop(p.remainingBalance)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* ESCRITORIO: Tabla */}
+          <div className="hidden md:block bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>

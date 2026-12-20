@@ -29,11 +29,14 @@ export function GeminiExportModal({ isOpen, onClose }: GeminiExportModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
       <div
-        className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+        className="bg-[var(--surface-raised)] border-t sm:border border-[var(--border-primary)] rounded-t-[28px] sm:rounded-[24px] max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden safe-bottom"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="pt-3 pb-1 flex justify-center sm:hidden shrink-0">
+          <div className="w-10 h-1.5 rounded-full bg-[var(--border-active)] opacity-60" />
+        </div>
         {/* Header */}
         <div className="p-6 border-b border-[var(--border-primary)] flex items-center justify-between">
           <div className="flex items-center gap-3">
