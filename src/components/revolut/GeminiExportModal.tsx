@@ -42,10 +42,10 @@ export function GeminiExportModal({ isOpen, onClose }: GeminiExportModalProps) {
             </div>
             <div>
               <h3 className="text-base font-semibold text-[var(--text-primary)] tracking-tight">
-                Reporte de 1-Clic para Asesor en Gemini
+                Reporte de 1-Clic para Asesor AI
               </h3>
               <p className="text-xs text-[var(--text-secondary)] font-mono">
-                Formato Markdown estructurado con auditoría de liquidez y deudas
+                Markdown estructurado compatible con ChatGPT, Claude, Gemini o cualquier AI
               </p>
             </div>
           </div>
@@ -63,7 +63,7 @@ export function GeminiExportModal({ isOpen, onClose }: GeminiExportModalProps) {
         <div className="px-6 py-3 bg-[var(--surface-sunken)] border-b border-[var(--border-primary)] flex items-center gap-3 text-xs text-[var(--text-secondary)]">
           <ShieldAlert className="w-4 h-4 text-[var(--accent-blue)] shrink-0" />
           <span>
-            Pega este resumen en Gemini para auditar tu flujo de caja, confirmar la cuota del celular y validar tu excedente de diciembre con la prima.
+            Pega este resumen en tu AI favorita (ChatGPT, Claude, Gemini, etc.) para auditar tu flujo de caja, optimizar abonos a deudas y validar tu margen libre mensual.
           </span>
         </div>
 
@@ -75,7 +75,7 @@ export function GeminiExportModal({ isOpen, onClose }: GeminiExportModalProps) {
         {/* Actions Footer */}
         <div className="p-5 bg-[var(--surface-raised)] flex flex-col sm:flex-row items-center justify-between gap-3">
           <span className="text-xs text-[var(--text-secondary)] font-mono">
-            {markdownContent.length} caracteres listos para análisis en Gemini
+            {markdownContent.length} caracteres listos para análisis con AI
           </span>
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -100,7 +100,7 @@ export function GeminiExportModal({ isOpen, onClose }: GeminiExportModalProps) {
               ) : (
                 <>
                   <Copy className="w-4 h-4" />
-                  <span>Copiar Exporte para Gemini</span>
+                  <span>Copiar Exporte para AI</span>
                 </>
               )}
             </button>

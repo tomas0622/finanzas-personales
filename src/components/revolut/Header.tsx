@@ -73,15 +73,15 @@ export function Header({ onOpenGeminiModal, onOpenJsonGuide }: HeaderProps) {
             )}
           </button>
 
-          {/* Botón Exportar para Gemini */}
+          {/* Botón Exportar para AI */}
           <button
             type="button"
             onClick={onOpenGeminiModal}
             className="h-[42px] px-4 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 shadow-sm"
           >
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
-            <span className="hidden sm:inline">Exporte Gemini</span>
-            <span className="sm:hidden">Gemini</span>
+            <span className="hidden sm:inline">Exporte AI</span>
+            <span className="sm:hidden">AI</span>
           </button>
 
           {/* Guía y Plantilla JSON */}

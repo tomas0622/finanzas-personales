@@ -22,8 +22,10 @@ Aplicación web progresiva (**PWA**) de finanzas personales en español (moneda 
 6. **Gastos Fijos y Plan de Liquidación a $0:**
    - Checklist mensual con switches Activo/Inactivo, Pagado/Pendiente, selector de medio de pago (Efectivo/Nómina vs. Tarjeta) y edición rápida de montos.
    - Curva visual y tabla multi-mes para proyectar la extinción de deudas.
-7. **Exporte 1-Clic para Gemini y Notas de iPhone:**
-   - Genera un resumen en Markdown listo para pegar en tu asesor de IA, y una lista `- [ ]` compatible con la app Notas de Apple.
+7. **Exporte 1-Clic para AI y Notas de iPhone:**
+   - Genera un resumen en Markdown listo para pegar en ChatGPT, Claude, Gemini o cualquier asistente, y una lista `- [ ]` compatible con la app Notas de Apple.
+8. **Configuración asistida con Prompt AI y Validador JSON:**
+   - Incluye un prompt guiado para que cualquier AI te entreviste y genere tu JSON automáticamente, con validación de sintaxis en tiempo real al pegarlo o subirlo.
 
 ---
 

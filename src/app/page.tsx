@@ -285,7 +285,7 @@ function DashboardContent() {
                 className="h-[40px] px-5 rounded-full bg-[var(--btn-primary-bg)] hover:opacity-90 text-[var(--btn-primary-text)] text-xs font-semibold flex items-center gap-2 transition-all active:scale-95 shadow-md"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
-                <span>Exporte Gemini</span>
+                <span>Exporte AI</span>
               </button>
             </div>
           </div>

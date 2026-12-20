@@ -10,6 +10,7 @@ import {
   LoadedStatement,
 } from '@/types/finance';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
+import { validateFinancialJson } from '@/domain/jsonValidator';
 
 interface FinanceContextType {
   state: FinancialState;
@@ -288,21 +289,18 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, [state]);
 
   const importJson = useCallback((jsonString: string): boolean => {
-    try {
-      const parsed = JSON.parse(jsonString);
-      if (parsed.incomes && parsed.fixedExpenses) {
-        setState({
-          ...INITIAL_FINANCIAL_STATE,
-          ...parsed,
-          customSpecialExpenses: parsed.customSpecialExpenses || [],
-          loadedStatements: parsed.loadedStatements || [],
-        });
-        return true;
-      }
-      return false;
-    } catch {
+    const validation = validateFinancialJson(jsonString);
+    if (!validation.isValid || !validation.parsed) {
       return false;
     }
+    const parsed = validation.parsed;
+    setState({
+      ...INITIAL_FINANCIAL_STATE,
+      ...parsed,
+      customSpecialExpenses: parsed.customSpecialExpenses || [],
+      loadedStatements: parsed.loadedStatements || [],
+    });
+    return true;
   }, []);
 
   return (

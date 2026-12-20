@@ -3,22 +3,101 @@
 import React, { useRef, useState } from 'react';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { useFinance } from '@/context/FinanceContext';
-import { FileJson, Download, Upload, Copy, Check, X, ShieldCheck } from 'lucide-react';
+import { validateFinancialJson } from '@/domain/jsonValidator';
+import { formatCop } from '@/domain/financialEngine';
+import {
+  FileJson,
+  Download,
+  Upload,
+  Copy,
+  Check,
+  X,
+  ShieldCheck,
+  Sparkles,
+  Code2,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+} from 'lucide-react';
 
 interface JsonGuideModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+type ModalTab = 'AI_PROMPT' | 'PASTE_JSON' | 'FILE_TEMPLATE';
+
+const AI_BUILDER_PROMPT = `Actúa como un asistente financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON de configuración para mi app de finanzas personales.
+
+Por favor hazme las preguntas necesarias de forma ordenada y sencilla (puedes agruparlas en 3 o 4 bloques cortos para que no sea tedioso):
+1. Nombre para mi panel (ej. "FINANZAS ANA") y cuánto dinero libre mínimo quiero dejar cada mes en mi bolsillo personal (por defecto 800000).
+2. Mis ingresos mensuales (salario neto fijo, ahorros o dinero recogido este mes, prima o bonos próximos, ingresos extras).
+3. Mis gastos fijos mensuales (ej. arriendo, transporte, celular, suscripciones, etc.), cuánto cuesta cada uno, si está activo y si lo pago en efectivo/nómina ("CASH") o con tarjeta de crédito ("NU").
+4. Mis deudas o créditos mensuales (cuota de vehículo/moto, educación/universidad con cuota actual y total, crédito prioritario con saldo actual, tasa mensual % y cuota obligatoria) y mis compras a cuotas o próximos pagos mínimos de tarjeta de crédito.
+
+Reglas estrictas para el JSON final que me entregarás cuando responda tus preguntas:
+- Todos los montos deben ser números enteros en pesos sin puntos, comas ni signo $ (ejemplo: 3500000).
+- Entrega ÚNICAMENTE un bloque de código JSON válido con esta estructura exacta (sin texto adicional después):
+
+{
+  "appTitle": "MI FINANZA",
+  "theme": "dark",
+  "targetMonthlyBuffer": 800000,
+  "incomes": {
+    "salary": 0,
+    "savingsNov": 0,
+    "primaDic": 0,
+    "extras": 0,
+    "savingsDic": 0,
+    "applePayIngresos": 0
+  },
+  "fixedExpenses": [
+    { "id": "fx-1", "name": "Arriendo", "amount": 0, "isActive": true, "isPaid": false, "paymentMethod": "CASH", "category": "vivienda" }
+  ],
+  "pocketExpenses": [],
+  "specialExpenseNovMode": 3,
+  "customSpecialExpenses": [],
+  "loadedStatements": [],
+  "debts": {
+    "motoMonthly": 0,
+    "uniMonthly": 0,
+    "uniCurrentInstallment": 1,
+    "uniTotalInstallments": 1,
+    "cellCurrentBalance": 0,
+    "cellRateMv": 0,
+    "cellMandatoryMonthly": 0,
+    "cellExtraPaymentNov": 0
+  },
+  "nuStatements": [
+    { "monthName": "Próximo Mes", "cutDate": "Corte día 15", "payDate": "Pago día 4", "minimumPayment": 0, "isEstimated": false }
+  ],
+  "nuCreditPurchases": [
+    { "id": "nu-1", "merchant": "Comercio", "monthlyAmount": 0, "totalInstallments": 1, "currentInstallment": 1, "interestRateMv": 0, "remainingBalance": 0 }
+  ]
+}
+
+Empieza haciéndome el primer bloque de preguntas.`;
+
 export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
   const { importJson } = useFinance();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [activeTab, setActiveTab] = useState<ModalTab>('AI_PROMPT');
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedSchema, setCopiedSchema] = useState(false);
+  const [pastedJson, setPastedJson] = useState('');
   const [importFeedback, setImportFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   if (!isOpen) return null;
 
   const templateJson = JSON.stringify(INITIAL_FINANCIAL_STATE, null, 2);
+  const validation = pastedJson.trim() ? validateFinancialJson(pastedJson) : null;
+
+  const handleCopyPrompt = () => {
+    navigator.clipboard.writeText(AI_BUILDER_PROMPT);
+    setCopiedPrompt(true);
+    setTimeout(() => setCopiedPrompt(false), 2500);
+  };
 
   const handleDownloadTemplate = () => {
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(templateJson);
@@ -36,28 +115,45 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
     setTimeout(() => setCopiedSchema(false), 2500);
   };
 
+  const handleApplyPastedJson = () => {
+    if (!validation?.isValid) return;
+    if (importJson(pastedJson)) {
+      setImportFeedback({ ok: true, msg: 'Datos validados y guardados en tu dispositivo.' });
+      setTimeout(() => {
+        setImportFeedback(null);
+        onClose();
+      }, 1100);
+    } else {
+      setImportFeedback({ ok: false, msg: 'No se pudo importar el JSON.' });
+    }
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
       const content = event.target?.result as string;
-      if (content && importJson(content)) {
-        setImportFeedback({ ok: true, msg: 'Datos cargados correctamente. Ya puedes cerrar esta ventana.' });
+      const check = validateFinancialJson(content || '');
+      if (check.isValid && importJson(content)) {
+        setImportFeedback({ ok: true, msg: 'Archivo válido e importado correctamente.' });
         setTimeout(() => {
           setImportFeedback(null);
           onClose();
-        }, 1200);
+        }, 1100);
       } else {
-        setImportFeedback({ ok: false, msg: 'El archivo no tiene un formato JSON válido. Usa la plantilla descargable.' });
+        setImportFeedback({
+          ok: false,
+          msg: check.error || 'El archivo no tiene un formato JSON válido.',
+        });
       }
     };
     reader.readAsText(file);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[26px] p-6 sm:p-8 space-y-6 shadow-2xl relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[26px] p-6 sm:p-8 space-y-5 shadow-2xl relative">
         
         <button
           type="button"
@@ -75,83 +171,225 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
           </div>
           <div>
             <h3 className="text-lg font-semibold text-[var(--text-primary)] tracking-tight">
-              Cómo cargar tus datos reales (Guía rápida)
+              Configura tus finanzas reales en 1 minuto
             </h3>
             <p className="text-xs text-[var(--text-secondary)]">
-              Tus cifras nunca salen de tu navegador. Usa la plantilla JSON para configurar tu perfil en 1 minuto.
+              Genera tu JSON guiado con AI, pégalo aquí con validación automática o sube tu archivo.
             </p>
           </div>
         </div>
 
-        {/* 3 Pasos intuitivos */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-1.5">
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-[11px]">
-              1
-            </span>
-            <p className="font-semibold text-[var(--text-primary)]">Descarga la plantilla</p>
-            <p className="text-[var(--text-secondary)] leading-relaxed">
-              Obtén el archivo base con la estructura exacta y sin errores de formato.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-1.5">
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-[11px]">
-              2
-            </span>
-            <p className="font-semibold text-[var(--text-primary)]">Edita tus montos</p>
-            <p className="text-[var(--text-secondary)] leading-relaxed">
-              Cambia tu nombre, salario, gastos fijos y deudas (en pesos COP sin puntos ni comas).
-            </p>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-1.5">
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold text-[11px]">
-              3
-            </span>
-            <p className="font-semibold text-[var(--text-primary)]">Importa el archivo</p>
-            <p className="text-[var(--text-secondary)] leading-relaxed">
-              Cárgalo aquí. Se guardará únicamente en el almacenamiento local de este dispositivo.
-            </p>
-          </div>
-        </div>
-
-        {/* Acciones principales */}
-        <div className="flex flex-wrap items-center gap-3">
+        {/* Selector de Pestañas */}
+        <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
           <button
             type="button"
-            onClick={handleDownloadTemplate}
-            className="h-[42px] px-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 shadow-sm"
+            onClick={() => setActiveTab('AI_PROMPT')}
+            className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+              activeTab === 'AI_PROMPT'
+                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-sm'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
           >
-            <Download className="w-4 h-4" />
-            <span>Descargar Plantilla JSON</span>
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>1. Crear con AI</span>
           </button>
 
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="h-[42px] px-5 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] text-[var(--text-primary)] text-xs font-semibold border border-[var(--border-primary)] transition-all active:scale-95 flex items-center gap-2"
+            onClick={() => setActiveTab('PASTE_JSON')}
+            className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+              activeTab === 'PASTE_JSON'
+                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-sm'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
           >
-            <Upload className="w-4 h-4 text-[var(--accent-blue)]" />
-            <span>Cargar mi archivo JSON</span>
+            <Code2 className="w-3.5 h-3.5" />
+            <span>2. Pegar JSON</span>
           </button>
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileChange}
-            accept=".json,application/json"
-            className="hidden"
-          />
 
           <button
             type="button"
-            onClick={handleCopySchema}
-            className="h-[42px] px-4 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs border border-[var(--border-primary)] transition-all flex items-center gap-1.5 ml-auto"
+            onClick={() => setActiveTab('FILE_TEMPLATE')}
+            className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+              activeTab === 'FILE_TEMPLATE'
+                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-sm'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
           >
-            {copiedSchema ? <Check className="w-3.5 h-3.5 text-[#00F5A0]" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedSchema ? 'Copiado' : 'Copiar ejemplo'}</span>
+            <Upload className="w-3.5 h-3.5" />
+            <span>3. Archivo / Plantilla</span>
           </button>
         </div>
+
+        {/* ══════════ PESTAÑA 1: PROMPT PARA AI ══════════ */}
+        {activeTab === 'AI_PROMPT' && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-secondary)] leading-relaxed">
+              <strong className="text-[var(--text-primary)] block mb-1">¿No quieres armar el JSON a mano?</strong>
+              Copia este prompt y pégalo en ChatGPT, Claude, Gemini o cualquier AI. Te hará preguntas simples sobre tus ingresos, gastos y deudas, y te entregará el JSON exacto listo para pegar en la pestaña <strong>2. Pegar JSON</strong>.
+            </div>
+
+            <div className="relative">
+              <pre className="p-4 rounded-2xl bg-[var(--surface-base)] border border-[var(--border-primary)] text-[11px] font-mono text-[var(--text-secondary)] max-h-60 overflow-y-auto whitespace-pre-wrap leading-relaxed select-all">
+                {AI_BUILDER_PROMPT}
+              </pre>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={handleCopyPrompt}
+                className="h-[42px] px-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 shadow-sm"
+              >
+                {copiedPrompt ? <Check className="w-4 h-4 text-[#00F5A0]" /> : <Copy className="w-4 h-4" />}
+                <span>{copiedPrompt ? '¡Prompt Copiado!' : 'Copiar Prompt para AI'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('PASTE_JSON')}
+                className="h-[42px] px-5 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] text-[var(--text-primary)] text-xs font-semibold border border-[var(--border-primary)] transition-all flex items-center gap-2"
+              >
+                <span>Ya tengo mi JSON</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ══════════ PESTAÑA 2: PEGAR JSON CON VALIDADOR EN VIVO ══════════ */}
+        {activeTab === 'PASTE_JSON' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-[var(--text-secondary)]">
+                Pega abajo el JSON generado por la AI (incluso si incluye <code className="font-mono">```json</code>):
+              </span>
+              <button
+                type="button"
+                onClick={() => setPastedJson(templateJson)}
+                className="text-[11px] font-medium text-[var(--accent-blue)] hover:underline shrink-0"
+              >
+                Cargar ejemplo base
+              </button>
+            </div>
+
+            <textarea
+              value={pastedJson}
+              onChange={(e) => setPastedJson(e.target.value)}
+              placeholder='Pega aquí tu JSON... ej: { "appTitle": "MI FINANZA", "incomes": { "salary": 3500000 }, "fixedExpenses": [...] }'
+              rows={9}
+              spellCheck={false}
+              className="w-full p-4 rounded-2xl bg-[var(--surface-base)] border border-[var(--border-primary)] focus:border-[var(--accent-blue)] text-xs font-mono text-[var(--text-primary)] leading-relaxed resize-y"
+            />
+
+            {/* Estado de validación en tiempo real */}
+            {validation && (
+              <div
+                className={`p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 ${
+                  validation.isValid
+                    ? 'bg-[var(--accent-teal-soft)] border-[#00F5A0]/40 text-[#00F5A0]'
+                    : 'bg-[var(--accent-rose-soft)] border-[#FF3366]/40 text-[#FF3366]'
+                }`}
+              >
+                {validation.isValid ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <div className="space-y-0.5">
+                  {validation.isValid && validation.summary ? (
+                    <>
+                      <p className="font-semibold">JSON válido y listo para importar</p>
+                      <p className="text-[var(--text-primary)] opacity-90">
+                        Panel: <strong>{validation.summary.appTitle}</strong> · Salario:{' '}
+                        <strong>{formatCop(validation.summary.salary)}</strong> ·{' '}
+                        {validation.summary.fixedCount} gastos fijos ·{' '}
+                        {validation.summary.nuPurchasesCount} compras en cuotas
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-semibold">Error de validación</p>
+                      <p className="text-[var(--text-primary)] opacity-90">{validation.error}</p>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3">
+              {pastedJson && (
+                <button
+                  type="button"
+                  onClick={() => setPastedJson('')}
+                  className="h-[42px] px-4 rounded-full bg-[var(--surface-sunken)] text-[var(--text-secondary)] text-xs border border-[var(--border-primary)] hover:text-[var(--text-primary)]"
+                >
+                  Limpiar
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={!validation?.isValid}
+                onClick={handleApplyPastedJson}
+                className="h-[42px] px-6 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 shadow-sm"
+              >
+                <Check className="w-4 h-4" />
+                <span>Aplicar y Guardar Datos</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ══════════ PESTAÑA 3: ARCHIVO / PLANTILLA ══════════ */}
+        {activeTab === 'FILE_TEMPLATE' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleDownloadTemplate}
+                className="h-[42px] px-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 shadow-sm"
+              >
+                <Download className="w-4 h-4" />
+                <span>Descargar Plantilla JSON</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="h-[42px] px-5 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] text-[var(--text-primary)] text-xs font-semibold border border-[var(--border-primary)] transition-all active:scale-95 flex items-center gap-2"
+              >
+                <Upload className="w-4 h-4 text-[var(--accent-blue)]" />
+                <span>Subir archivo .json</span>
+              </button>
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                accept=".json,application/json"
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={handleCopySchema}
+                className="h-[42px] px-4 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs border border-[var(--border-primary)] transition-all flex items-center gap-1.5 ml-auto"
+              >
+                {copiedSchema ? <Check className="w-3.5 h-3.5 text-[#00F5A0]" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedSchema ? 'Copiado' : 'Copiar ejemplo'}</span>
+              </button>
+            </div>
+
+            <details className="rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] p-3.5 text-xs">
+              <summary className="cursor-pointer font-medium text-[var(--text-primary)] select-none">
+                Ver esquema completo de plantilla JSON
+              </summary>
+              <pre className="mt-3 max-h-56 overflow-auto text-[11px] font-mono text-[var(--text-secondary)] leading-relaxed">
+                {templateJson}
+              </pre>
+            </details>
+          </div>
+        )}
 
         {importFeedback && (
           <div
@@ -165,44 +403,9 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
           </div>
         )}
 
-        {/* Referencia rápida de campos */}
-        <div className="space-y-2">
-          <p className="text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
-            Campos principales del esquema JSON
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
-              <code className="text-[var(--accent-blue)] font-mono">appTitle</code>
-              <span className="text-[var(--text-secondary)] block mt-0.5">Nombre que aparece en tu cabecera y tarjeta.</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
-              <code className="text-[var(--accent-blue)] font-mono">targetMonthlyBuffer</code>
-              <span className="text-[var(--text-secondary)] block mt-0.5">Meta mínima libre mensual (ej. 800000).</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
-              <code className="text-[var(--accent-blue)] font-mono">incomes</code>
-              <span className="text-[var(--text-secondary)] block mt-0.5">Salario, ahorros del mes, prima y extras.</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
-              <code className="text-[var(--accent-blue)] font-mono">fixedExpenses / debts</code>
-              <span className="text-[var(--text-secondary)] block mt-0.5">Lista de gastos fijos, cuotas y saldos de deuda.</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Vista previa colapsable */}
-        <details className="rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] p-3.5 text-xs">
-          <summary className="cursor-pointer font-medium text-[var(--text-primary)] select-none">
-            Ver ejemplo completo de plantilla JSON
-          </summary>
-          <pre className="mt-3 max-h-56 overflow-auto text-[11px] font-mono text-[var(--text-secondary)] leading-relaxed">
-            {templateJson}
-          </pre>
-        </details>
-
-        <div className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)] pt-1">
+        <div className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)] pt-1 border-t border-[var(--border-primary)]">
           <ShieldCheck className="w-4 h-4 text-[#00F5A0] shrink-0" />
-          <span>Consejo: guarda tu JSON editado en iCloud Drive o Archivos para restaurarlo fácilmente en cualquier momento.</span>
+          <span>Privacidad total: tus datos se validan y guardan exclusivamente en el almacenamiento local de tu dispositivo.</span>
         </div>
 
       </div>
