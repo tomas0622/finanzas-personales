@@ -80,7 +80,7 @@ export function FixedExpensesTable() {
               Tus gastos fijos mensuales
             </h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Administra tus rubros fijos, márcalos como pagados y define si salen de tu efectivo/nómina o se cargan a la tarjeta Nu.
+              Administra tus rubros fijos, márcalos como pagados y define si se pagan por Débito o Crédito.
             </p>
           </div>
 
@@ -144,8 +144,8 @@ export function FixedExpensesTable() {
               onChange={(e) => setNewMethod(e.target.value as PaymentMethod)}
               className="px-3 py-2 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)] font-mono"
             >
-              <option value="CASH">Efectivo / Nómina</option>
-              <option value="NU">Tarjeta Nu</option>
+              <option value="CASH">Débito</option>
+              <option value="NU">Crédito</option>
             </select>
             <select
               value={newCategory}
@@ -185,7 +185,7 @@ export function FixedExpensesTable() {
                   <th className="py-3 px-4 text-center w-12">Estado</th>
                   <th className="py-3 px-4">Rubro</th>
                   <th className="py-3 px-4 text-right">Monto</th>
-                  <th className="py-3 px-4 text-center">Canal de Pago</th>
+                  <th className="py-3 px-4 text-center">Medio de Pago</th>
                   <th className="py-3 px-4 text-center">Activo</th>
                   <th className="py-3 px-4 text-center w-12">Acción</th>
                 </tr>
@@ -270,7 +270,7 @@ export function FixedExpensesTable() {
                               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          Nómina
+                          Débito
                         </button>
                         <button
                           type="button"
@@ -281,7 +281,7 @@ export function FixedExpensesTable() {
                               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          Tarjeta Nu
+                          Crédito
                         </button>
                       </div>
                     </td>

@@ -32,7 +32,7 @@ const AI_BUILDER_PROMPT = `Actúa como un asistente financiero amigable y precis
 Por favor hazme las preguntas necesarias de forma ordenada y sencilla (puedes agruparlas en 3 o 4 bloques cortos para que no sea tedioso):
 1. Nombre para mi panel (ej. "FINANZAS ANA") y cuánto dinero libre mínimo quiero dejar cada mes en mi bolsillo personal (por defecto 800000).
 2. Mis ingresos mensuales (salario neto fijo, ahorros o dinero recogido este mes, prima o bonos próximos, ingresos extras).
-3. Mis gastos fijos mensuales (ej. arriendo, transporte, celular, suscripciones, etc.), cuánto cuesta cada uno, si está activo y si lo pago en efectivo/nómina ("CASH") o con tarjeta de crédito ("NU").
+3. Mis gastos fijos mensuales (ej. arriendo, transporte, celular, suscripciones, etc.), cuánto cuesta cada uno, si está activo y si lo pago por Débito ("CASH") o con Crédito ("NU").
 4. Mis deudas o créditos mensuales (cuota de vehículo/moto, educación/universidad con cuota actual y total, crédito prioritario con saldo actual, tasa mensual % y cuota obligatoria) y mis compras a cuotas o próximos pagos mínimos de tarjeta de crédito.
 
 Reglas estrictas para el JSON final que me entregarás cuando responda tus preguntas:
