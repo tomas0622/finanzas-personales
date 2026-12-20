@@ -2,13 +2,14 @@
 
 import React, { useRef } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { Download, Upload, Sparkles, RefreshCcw, Sun, Moon } from 'lucide-react';
+import { Download, Upload, Sparkles, RefreshCcw, Sun, Moon, FileJson } from 'lucide-react';
 
 interface HeaderProps {
   onOpenGeminiModal: () => void;
+  onOpenJsonGuide: () => void;
 }
 
-export function Header({ onOpenGeminiModal }: HeaderProps) {
+export function Header({ onOpenGeminiModal, onOpenJsonGuide }: HeaderProps) {
   const { state, exportJson, importJson, resetToDefaults, toggleTheme } = useFinance();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -83,6 +84,17 @@ export function Header({ onOpenGeminiModal }: HeaderProps) {
             <span className="sm:hidden">Gemini</span>
           </button>
 
+          {/* Guía y Plantilla JSON */}
+          <button
+            type="button"
+            onClick={onOpenJsonGuide}
+            title="Guía rápida y descarga de plantilla JSON"
+            className="h-[42px] px-3.5 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs border border-[var(--border-primary)] transition-colors flex items-center gap-1.5"
+          >
+            <FileJson className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
+            <span className="hidden md:inline">Plantilla</span>
+          </button>
+
           {/* Backup JSON */}
           <button
             type="button"
@@ -116,7 +128,7 @@ export function Header({ onOpenGeminiModal }: HeaderProps) {
           <button
             type="button"
             onClick={() => {
-              if (confirm('¿Restablecer los datos a los valores semilla iniciales de Tomás G.?')) {
+              if (confirm('¿Restablecer los datos a la plantilla de ejemplo inicial?')) {
                 resetToDefaults();
               }
             }}

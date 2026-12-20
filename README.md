@@ -53,9 +53,83 @@ npm run build
 ## Cómo cargar tus propios datos de forma privada
 
 1. Abre la aplicación en tu navegador (local o en Vercel).
-2. Edita tus montos directamente en la interfaz o usa el botón **JSON** en el header para descargar la plantilla actual.
-3. Modifica el archivo `.json` descargado con tus ingresos, deudas y gastos reales, y guárdalo en un lugar privado (por ejemplo, **iCloud Drive** o una carpeta local fuera de Git).
-4. Haz clic en **Cargar JSON** e importa tu archivo. Toda la información quedará guardada exclusivamente en el `LocalStorage` de ese dispositivo.
+2. Haz clic en **Plantilla** (en la barra superior) o en **Guía y Plantilla JSON** en el banner inicial, y presiona **Descargar Plantilla JSON**.
+3. Modifica el archivo `plantilla_mi_finanza.json` con tus ingresos, deudas y gastos reales (en pesos COP sin puntos ni comas), y guárdalo en un lugar privado (por ejemplo, **iCloud Drive** o una carpeta local fuera de Git).
+4. Haz clic en **Cargar** (o **Cargar mi archivo JSON**) e importa tu archivo. Toda la información quedará guardada exclusivamente en el `LocalStorage` de ese dispositivo.
+
+### Estructura del archivo JSON (Esquema)
+
+Todos los valores numéricos deben ir como enteros en pesos colombianos (ej. `3500000` para `$3.500.000`).
+
+| Campo | Tipo | Descripción |
+| :--- | :--- | :--- |
+| `appTitle` | `string` | Nombre visible en la cabecera y en la tarjeta 3D (ej. `"MI FINANZA"`). |
+| `theme` | `"dark" \| "light"` | Tema inicial de la aplicación. |
+| `targetMonthlyBuffer` | `number` | Meta mínima libre mensual para tu bolsillo personal (ej. `800000`). |
+| `incomes` | `object` | `salary`, `savingsNov`, `primaDic`, `extras`, `savingsDic`, `applePayIngresos`. |
+| `fixedExpenses` | `array` | Lista de gastos fijos: `{ id, name, amount, isActive, isPaid, paymentMethod ("CASH" \| "NU"), category }`. |
+| `debts` | `object` | `motoMonthly`, `uniMonthly`, `uniCurrentInstallment`, `uniTotalInstallments`, `cellCurrentBalance`, `cellRateMv`, `cellMandatoryMonthly`, `cellExtraPaymentNov`. |
+| `nuStatements` | `array` | Próximos extractos de tarjeta: `{ monthName, cutDate, payDate, minimumPayment, isEstimated }`. |
+| `nuCreditPurchases` | `array` | Compras diferidas activas: `{ id, merchant, monthlyAmount, totalInstallments, currentInstallment, interestRateMv, remainingBalance }`. |
+
+<details>
+<summary>Ver ejemplo completo de JSON válido</summary>
+
+```json
+{
+  "appTitle": "MI FINANZA",
+  "theme": "dark",
+  "targetMonthlyBuffer": 800000,
+  "incomes": {
+    "salary": 3500000,
+    "savingsNov": 600000,
+    "primaDic": 1750000,
+    "extras": 0,
+    "savingsDic": 0,
+    "applePayIngresos": 0
+  },
+  "fixedExpenses": [
+    { "id": "fx-casa", "name": "Vivienda / Arriendo", "amount": 800000, "isActive": true, "isPaid": false, "paymentMethod": "CASH", "category": "vivienda" },
+    { "id": "fx-plan", "name": "Plan Móvil", "amount": 60000, "isActive": true, "isPaid": false, "paymentMethod": "NU", "category": "servicios" }
+  ],
+  "pocketExpenses": [],
+  "specialExpenseNovMode": 3,
+  "customSpecialExpenses": [],
+  "loadedStatements": [],
+  "debts": {
+    "motoMonthly": 300000,
+    "uniMonthly": 200000,
+    "uniCurrentInstallment": 4,
+    "uniTotalInstallments": 9,
+    "cellCurrentBalance": 2000000,
+    "cellRateMv": 1.75,
+    "cellMandatoryMonthly": 200000,
+    "cellExtraPaymentNov": 500000
+  },
+  "nuStatements": [
+    {
+      "monthName": "Diciembre 2026",
+      "cutDate": "Corte 15 Nov 2026",
+      "payDate": "Pagar antes del 4 Dic 2026",
+      "minimumPayment": 550000,
+      "isEstimated": false
+    }
+  ],
+  "nuCreditPurchases": [
+    {
+      "id": "nu-demo-1",
+      "merchant": "Comercio Demo A",
+      "monthlyAmount": 150000,
+      "totalInstallments": 4,
+      "currentInstallment": 2,
+      "interestRateMv": 0,
+      "remainingBalance": 300000
+    }
+  ]
+}
+```
+
+</details>
 
 ---
 

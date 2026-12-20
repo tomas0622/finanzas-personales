@@ -15,8 +15,9 @@ import { FixedExpensesTable } from '@/components/revolut/FixedExpensesTable';
 import { DebtLiquidationTable } from '@/components/revolut/DebtLiquidationTable';
 import { GeminiExportModal } from '@/components/revolut/GeminiExportModal';
 import { IPhoneShortcutsModal } from '@/components/revolut/IPhoneShortcutsModal';
+import { JsonGuideModal } from '@/components/revolut/JsonGuideModal';
 import { formatCop } from '@/domain/financialEngine';
-import { Sparkles, Download, Layers, Smartphone, CheckCircle2 } from 'lucide-react';
+import { Sparkles, Download, Layers, Smartphone, CheckCircle2, FileJson, X } from 'lucide-react';
 
 const CHAPTERS = [
   { id: 'resumen', label: 'Resumen Nov' },
@@ -31,11 +32,32 @@ const CHAPTERS = [
 function DashboardContent() {
   const [isGeminiModalOpen, setIsGeminiModalOpen] = useState(false);
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
+  const [isJsonGuideOpen, setIsJsonGuideOpen] = useState(false);
+  const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [activeChapter, setActiveChapter] = useState('resumen');
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
 
-  const { state, exportJson, addPocketExpense } = useFinance();
+  const { state, isLoaded, exportJson, addPocketExpense } = useFinance();
   const { scrollYProgress } = useScroll();
+
+  useEffect(() => {
+    if (!isLoaded || typeof window === 'undefined') return;
+    const dismissed = localStorage.getItem('mi_finanza_onboarding_dismissed') === 'true';
+    if (!dismissed && state.appTitle === 'MI FINANZA') {
+      setShowOnboardingBanner(true);
+    } else {
+      setShowOnboardingBanner(false);
+    }
+  }, [isLoaded, state.appTitle]);
+
+  const dismissOnboarding = () => {
+    setShowOnboardingBanner(false);
+    try {
+      localStorage.setItem('mi_finanza_onboarding_dismissed', 'true');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Escuchar parámetros de Atajos de iPhone / Siri / Apple Pay (ej: ?gasto=25000&desc=Almuerzo)
   useEffect(() => {
@@ -93,7 +115,41 @@ function DashboardContent() {
       />
 
       {/* 1. Header con Monograma, Toggle de Tema y Acciones */}
-      <Header onOpenGeminiModal={() => setIsGeminiModalOpen(true)} />
+      <Header
+        onOpenGeminiModal={() => setIsGeminiModalOpen(true)}
+        onOpenJsonGuide={() => setIsJsonGuideOpen(true)}
+      />
+
+      {/* Barra intuitiva de bienvenida cuando se usan datos de ejemplo */}
+      {showOnboardingBanner && (
+        <div className="bg-[var(--surface-raised)] border-b border-[var(--border-primary)] px-6 py-3">
+          <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-[var(--text-secondary)]">
+              <FileJson className="w-4 h-4 text-[var(--accent-blue)] shrink-0" />
+              <span>
+                Estás viendo <strong className="text-[var(--text-primary)]">datos de ejemplo</strong>. Descarga la plantilla JSON, personaliza tus cifras e impórtala — todo queda guardado solo en tu dispositivo.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsJsonGuideOpen(true)}
+                className="px-3.5 py-1.5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-semibold hover:opacity-90 transition-all"
+              >
+                Guía y Plantilla JSON
+              </button>
+              <button
+                type="button"
+                onClick={dismissOnboarding}
+                aria-label="Cerrar aviso"
+                className="p-1.5 rounded-full text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-sunken)] transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Contenido Principal por Capítulos con Transiciones Suaves al Scrollear */}
       <main className="flex-1 flex flex-col pb-24 sm:pb-28">
@@ -289,6 +345,12 @@ function DashboardContent() {
       <IPhoneShortcutsModal
         isOpen={isShortcutsModalOpen}
         onClose={() => setIsShortcutsModalOpen(false)}
+      />
+
+      {/* Modal de Guía y Plantilla JSON */}
+      <JsonGuideModal
+        isOpen={isJsonGuideOpen}
+        onClose={() => setIsJsonGuideOpen(false)}
       />
     </div>
   );
