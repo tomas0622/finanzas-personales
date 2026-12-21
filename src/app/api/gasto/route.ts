@@ -68,11 +68,18 @@ export async function POST(req: Request) {
       nuCreditPurchases: [],
     };
 
+    const bogotaDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Bogota',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+
     const newExpense: PocketExpense = {
       id: `pocket-api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       description,
       amount: Math.round(amount),
-      date: new Date().toISOString().split('T')[0],
+      date: bogotaDate,
       source: d.source || 'APPLE_PAY',
     };
 
