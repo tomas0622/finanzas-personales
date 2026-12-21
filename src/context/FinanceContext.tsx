@@ -102,10 +102,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const skipNextCloudPushRef = useRef(false);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stateRef = useRef(state);
+  const syncTokenRef = useRef(syncToken);
+  stateRef.current = state;
+  syncTokenRef.current = syncToken;
 
   const pushToCloud = useCallback(
     async (stateOverride?: FinancialState, tokenOverride?: string): Promise<boolean> => {
-      const token = (tokenOverride ?? syncToken).trim();
+      const token = (tokenOverride ?? syncTokenRef.current).trim();
       if (!token) return false;
       setSyncStatus('syncing');
       try {
@@ -115,7 +119,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ state: stateOverride ?? state }),
+          body: JSON.stringify({ state: stateOverride ?? stateRef.current }),
         });
         if (!res.ok) {
           setSyncStatus('error');
@@ -130,12 +134,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [syncToken, state]
+    []
   );
 
   const pullFromCloud = useCallback(
     async (tokenOverride?: string): Promise<boolean> => {
-      const token = (tokenOverride ?? syncToken).trim();
+      const token = (tokenOverride ?? syncTokenRef.current).trim();
       if (!token) return false;
       setSyncStatus('syncing');
       try {
@@ -158,7 +162,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           setSyncStatus('synced');
         } else {
           // Si la nube aún está vacía, subir el estado actual para inicializarla
-          await pushToCloud(undefined, token);
+          await pushToCloud(stateRef.current, token);
         }
         return true;
       } catch {
@@ -166,7 +170,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [syncToken, pushToCloud]
+    [pushToCloud]
   );
 
   const setSyncToken = useCallback(

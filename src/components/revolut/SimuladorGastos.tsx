@@ -40,21 +40,23 @@ const CATEGORIES: CategoryOption[] = [
 ];
 
 export function SimuladorGastos() {
-  const { state, addCustomSpecialExpense, deleteCustomSpecialExpense } = useFinance();
+  const { state, addCustomSpecialExpense, deleteCustomSpecialExpense, setActiveCard } = useFinance();
 
+  const cards = getConsolidatedCards(state);
   const [selectedCategory, setSelectedCategory] = useState<string>('TECH');
-  const [name, setName] = useState('Nuevo Gasto de Noviembre');
+  const [name, setName] = useState('Compra / Gasto simulado');
   const [amountStr, setAmountStr] = useState('350000');
-  const [installments, setInstallments] = useState<number>(3);
+  const [installments, setInstallments] = useState<number>(cards.length > 0 ? 3 : 1);
   const [rateMv, setRateMv] = useState<number>(0);
-  const [paymentVehicle, setPaymentVehicle] = useState<'NU' | 'CREDITO' | 'DEBITO'>('NU');
+  const [paymentVehicle, setPaymentVehicle] = useState<'NU' | 'CREDITO' | 'DEBITO'>(
+    cards.length > 0 ? 'NU' : 'DEBITO'
+  );
   const [purchaseDay, setPurchaseDay] = useState<number>(10);
   const [startMonth, setStartMonth] = useState<string>('NOV_2026');
   const [showAmortization, setShowAmortization] = useState(false);
   const [isSavedNotice, setIsSavedNotice] = useState(false);
 
   const amount = Math.max(0, parseFloat(amountStr) || 0);
-  const cards = getConsolidatedCards(state);
   const activeCard = cards.find((c) => c.id === state.activeCardId) || cards[0];
   const cutDay = activeCard?.cutDay || 15;
   const payDay = activeCard?.payDay || 4;
@@ -244,24 +246,55 @@ export function SimuladorGastos() {
             </div>
 
             {/* Medio de Pago / Vehículo de Financiación */}
-            <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-2 font-medium">
+            <div className="space-y-2.5">
+              <label className="block text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] font-medium">
                 Medio de Pago
               </label>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleSelectVehicle('NU')}
-                  className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
-                    paymentVehicle === 'NU'
-                      ? 'bg-[var(--accent-blue-soft)] border-[var(--accent-blue)] text-[var(--accent-blue)] shadow-sm'
-                      : 'bg-[var(--surface-sunken)] border-[var(--border-primary)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  <CreditCard className="w-4 h-4 text-[var(--accent-blue)]" />
-                  <span className="text-xs font-semibold truncate max-w-full">{activeCard?.alias || 'Tarjeta'}</span>
-                  <span className="text-[10px] font-mono opacity-80">Corte {cutDay} / Pago {payDay}</span>
-                </button>
+
+              {/* Selector de tarjetas configuradas cuando hay >0 */}
+              {cards.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {cards.map((c) => {
+                    const isSelected = activeCard?.id === c.id && paymentVehicle === 'NU';
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveCard(c.id);
+                          handleSelectVehicle('NU');
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1.5 ${
+                          isSelected
+                            ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-transparent'
+                            : 'bg-[var(--surface-sunken)] text-[var(--text-secondary)] border-[var(--border-primary)] hover:border-[var(--border-active)]'
+                        }`}
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>{c.alias}</span>
+                        <span className="text-[10px] opacity-75 font-mono">Corte {c.cutDay}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className={`grid gap-2 ${cards.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {cards.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectVehicle('NU')}
+                    className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
+                      paymentVehicle === 'NU'
+                        ? 'bg-[var(--accent-blue-soft)] border-[var(--accent-blue)] text-[var(--accent-blue)] shadow-sm'
+                        : 'bg-[var(--surface-sunken)] border-[var(--border-primary)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <CreditCard className="w-4 h-4 text-[var(--accent-blue)]" />
+                    <span className="text-xs font-semibold truncate max-w-full">{activeCard?.alias || 'Tarjeta'}</span>
+                    <span className="text-[10px] font-mono opacity-80">Corte {cutDay} / Pago {payDay}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -273,8 +306,8 @@ export function SimuladorGastos() {
                   }`}
                 >
                   <Smartphone className="w-4 h-4 text-[var(--accent-blue)]" />
-                  <span className="text-xs font-semibold">Crédito Celular</span>
-                  <span className="text-[10px] font-mono">1.75% Mes Vencido</span>
+                  <span className="text-xs font-semibold">Otro Crédito</span>
+                  <span className="text-[10px] font-mono">Cuotas con interés</span>
                 </button>
 
                 <button
@@ -287,14 +320,14 @@ export function SimuladorGastos() {
                   }`}
                 >
                   <Calendar className="w-4 h-4 text-[var(--accent-teal)]" />
-                  <span className="text-xs font-semibold">Efectivo / 1 Cuota</span>
+                  <span className="text-xs font-semibold">Efectivo / Contado</span>
                   <span className="text-[10px] font-mono">Sin interés (0%)</span>
                 </button>
               </div>
             </div>
 
             {/* Selector de Día de Compra según Corte de la Tarjeta */}
-            {paymentVehicle === 'NU' && (
+            {paymentVehicle === 'NU' && cards.length > 0 && (
               <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2">
                 <div className="flex items-center justify-between">
                   <label htmlFor={dayInputId} className="text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] font-medium">
