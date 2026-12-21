@@ -143,4 +143,31 @@ describe('Auditor y Motor Financiero', () => {
     const res = calculateCurrentMonth(multiCardState);
     expect(res.nuPayment).toBe(800000); // 550.000 + 250.000
   });
+
+  it('Mantiene todo en $0 al iniciar desde cero (isBlankStart: true)', () => {
+    const blankState = {
+      ...INITIAL_FINANCIAL_STATE,
+      isBlankStart: true,
+      targetMonthlyBuffer: 0,
+      incomes: { salary: 0, savingsNov: 0, primaDic: 0, extras: 0 },
+      fixedExpenses: [],
+      pocketExpenses: [],
+      customSpecialExpenses: [],
+      customDebts: [],
+      cards: [],
+      nuStatements: [],
+      nuCreditPurchases: [],
+    };
+    const curr = calculateCurrentMonth(blankState);
+    expect(curr.totalIncome).toBe(0);
+    expect(curr.totalCommitted).toBe(0);
+    expect(curr.netFreeMoney).toBe(0);
+
+    const radar = calculateNextMonthRadar(blankState);
+    expect(radar.totalIncome).toBe(0);
+    expect(radar.nuPaymentExpected).toBe(0);
+    expect(radar.specialEvents).toBe(0);
+    expect(radar.surplusForCellExtra).toBe(0);
+    expect(radar.isViable).toBe(true);
+  });
 });

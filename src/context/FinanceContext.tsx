@@ -416,8 +416,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...INITIAL_FINANCIAL_STATE,
       theme: prev.theme,
+      isBlankStart: true,
       appTitle: prev.appTitle === 'MI FINANZA' ? 'MI FINANZA' : prev.appTitle,
       targetMonthlyBuffer: 0,
+      specialExpenseNovMode: 1,
       incomes: {
         salary: 0,
         savingsNov: 0,

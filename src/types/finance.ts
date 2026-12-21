@@ -129,6 +129,7 @@ export interface CustomDebtItem {
 export interface FinancialState {
   appTitle: string;
   theme: 'dark' | 'light';
+  isBlankStart?: boolean;
   targetMonthlyBuffer: number; // Meta fija de $800.000 libres (Bolsillo Intocable)
   incomes: IncomesData;
   fixedExpenses: FixedExpense[];

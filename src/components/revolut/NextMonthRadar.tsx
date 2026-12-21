@@ -41,10 +41,10 @@ export function NextMonthRadar() {
           </div>
           <div>
             <h3 className="text-base font-semibold text-[var(--text-primary)] tracking-tight">
-              Proyección {radar.nextMonthName} (Prima y Fin de Año)
+              Proyección Mes Siguiente
             </h3>
             <p className="text-xs text-[var(--text-secondary)]">
-              Planificación con prima legal, paseo de fin de año y ropa
+              Balance estimado con tus ingresos, gastos fijos, tarjetas y ahorros
             </p>
           </div>
         </div>
@@ -220,32 +220,34 @@ export function NextMonthRadar() {
           <p className="text-base font-bold text-[var(--text-primary)] font-mono mt-0.5">
             {formatCop(radar.fixedExpenses + radar.cuotasAndDebts)}
           </p>
-          <p className="text-[10px] text-[var(--text-tertiary)]">Moto + Uni (5/9) + Celular base</p>
+          <p className="text-[10px] text-[var(--text-tertiary)]">Gastos fijos + cuotas activas</p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
-          <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Paseo + Ropa</p>
+          <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Eventos especiales</p>
           <p className="text-base font-bold text-[var(--accent-amber)] font-mono mt-0.5">
             {formatCop(radar.specialEvents)}
           </p>
-          <p className="text-[10px] text-[var(--text-tertiary)]">$1M Paseo + $298k Ropa</p>
+          <p className="text-[10px] text-[var(--text-tertiary)]">Gastos puntuales del mes</p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
-          <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Excedente Extra</p>
-          <p className="text-base font-bold text-[var(--accent-teal)] font-mono mt-0.5">
-            +{formatCop(radar.surplusForCellExtra)}
+          <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Excedente / Balance</p>
+          <p className={`text-base font-bold font-mono mt-0.5 ${radar.surplusForCellExtra >= 0 ? 'text-[var(--accent-teal)]' : 'text-[var(--accent-rose)]'}`}>
+            {radar.surplusForCellExtra >= 0 ? '+' : ''}{formatCop(radar.surplusForCellExtra)}
           </p>
-          <p className="text-[10px] text-[var(--text-tertiary)]">Para liquidar Celular</p>
+          <p className="text-[10px] text-[var(--text-tertiary)]">Disponible para ahorro o deuda</p>
         </div>
       </div>
 
       <div className="p-3 rounded-xl bg-[var(--surface-sunken)] text-[11px] text-[var(--text-secondary)] flex items-center justify-between font-mono">
         <span className="flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-[var(--accent-teal)]" />
-          Bolsillo de $800.000 protegido
+          Bolsillo de {formatCop(radar.targetBuffer)} protegido
         </span>
-        <span className="text-[var(--text-primary)] font-semibold">Garantizado</span>
+        <span className="text-[var(--text-primary)] font-semibold">
+          {radar.isViable ? 'Garantizado' : 'Por ajustar'}
+        </span>
       </div>
     </div>
   );

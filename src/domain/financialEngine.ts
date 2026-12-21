@@ -187,10 +187,8 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
       ? state.cards.reduce((sum, c) => sum + (c.minimumPayment || 0), 0)
       : nuStatements[0]?.minimumPayment || 0;
 
-  // Gasto Especial Noviembre ($350.000 inicial):
-  // Si es a 1 cuota de contado: se paga $350.000 en Noviembre.
-  // Si es a 3 cuotas en Nu: no sale de contado en Noviembre ($0), sino que la 1ra cuota irá en el extracto de Enero (corte 15 Dic).
-  let specialExpensesTotal = specialExpenseNovMode === 1 ? 350000 : 0;
+  // Gasto Especial Noviembre ($350.000 demo si no es inicio en blanco):
+  let specialExpensesTotal = !state.isBlankStart && specialExpenseNovMode === 1 ? 350000 : 0;
 
   // Sumar cualquier gasto personalizado registrado en Noviembre
   customSpecialExpenses.forEach((exp) => {
@@ -267,13 +265,13 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
     .filter((d) => d.isActive)
     .reduce((sum, d) => sum + (d.monthlyQuota || 0), 0);
 
-  // Extracto Nu Enero (Corte 15 Dic / Pago 4 Ene con plata de Dic):
-  // Base $682.030 + (si el gasto de $350k fue a 3 cuotas, primera cuota de $121.500)
-  const cuota350k = specialExpenseNovMode === 3 ? 121500 : 0;
-  let nuPaymentExpected = (nuStatements[1]?.minimumPayment || 682030) + cuota350k;
+  // Extracto tarjetas mes siguiente y eventos especiales (cero valores fantasma en inicio en blanco)
+  const cuota350k = !state.isBlankStart && specialExpenseNovMode === 3 ? 121500 : 0;
+  let nuPaymentExpected = state.isBlankStart
+    ? (state.cards || []).reduce((sum, c) => sum + (c.minimumPayment || 0), 0) + cuota350k
+    : (nuStatements[1]?.minimumPayment || 682030) + cuota350k;
 
-  // Eventos Especiales Diciembre: Paseo ($1.000.000) + Ropa ($298.400) = $1.298.400
-  let specialEvents = 1000000 + 298400;
+  let specialEvents = state.isBlankStart ? 0 : 1000000 + 298400;
 
   // Sumar cuotas o gastos custom de diciembre
   customSpecialExpenses.forEach((exp) => {
@@ -312,7 +310,7 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
 
   let verdictText = '';
   if (isViable) {
-    verdictText = `VIABLE — Dejando tus ${formatCop(targetMonthlyBuffer)} libres, el próximo mes tendrás un excedente de +${formatCop(surplusForCellExtra)} para abonar al celular${extraSavingsAdded > 0 ? ` (incluye +${formatCop(extraSavingsAdded)} de ahorro extra)` : ''}`;
+    verdictText = `VIABLE — Dejando tus ${formatCop(targetMonthlyBuffer)} libres, el próximo mes tendrás un excedente de +${formatCop(surplusForCellExtra)} para ahorrar o abonar a deudas${extraSavingsAdded > 0 ? ` (incluye +${formatCop(extraSavingsAdded)} de ahorro extra)` : ''}`;
   } else {
     verdictText = `EN RIESGO — Te faltarán -${formatCop(Math.abs(surplusForCellExtra))} para cubrir todos tus gastos y dejar tus ${formatCop(targetMonthlyBuffer)} libres`;
   }
