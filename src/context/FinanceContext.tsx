@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   FinancialState,
   PaymentMethod,
@@ -17,9 +17,17 @@ import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from '@/domain/jsonValidator';
 import { getConsolidatedCards, getConsolidatedDebts } from '@/domain/financialEngine';
 
+export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
 interface FinanceContextType {
   state: FinancialState;
   isLoaded: boolean;
+  syncToken: string;
+  syncStatus: CloudSyncStatus;
+  lastSyncedAt: string | null;
+  setSyncToken: (token: string) => void;
+  pullFromCloud: (tokenOverride?: string) => Promise<boolean>;
+  pushToCloud: (stateOverride?: FinancialState, tokenOverride?: string) => Promise<boolean>;
   toggleFixedExpenseActive: (id: string) => void;
   toggleFixedExpensePaid: (id: string) => void;
   setFixedExpenseMethod: (id: string, method: PaymentMethod) => void;
@@ -58,6 +66,7 @@ const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 const STORAGE_KEY = 'mi_finanza_state_v3';
 const LEGACY_STORAGE_KEY = 'tomas_g_finanzas_state_v2';
 const THEME_STORAGE_KEY = 'tg_theme_v3';
+const SYNC_TOKEN_STORAGE_KEY = 'mi_finanza_sync_token_v1';
 
 function normalizeState(raw: Partial<FinancialState>, themeOverride?: 'dark' | 'light' | null): FinancialState {
   const merged: FinancialState = {
@@ -88,12 +97,106 @@ function normalizeState(raw: Partial<FinancialState>, themeOverride?: 'dark' | '
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<FinancialState>(INITIAL_FINANCIAL_STATE);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [syncToken, setSyncTokenState] = useState('');
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const skipNextCloudPushRef = useRef(false);
+  const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Carga inicial desde LocalStorage (con migración de v2 a v3)
+  const pushToCloud = useCallback(
+    async (stateOverride?: FinancialState, tokenOverride?: string): Promise<boolean> => {
+      const token = (tokenOverride ?? syncToken).trim();
+      if (!token) return false;
+      setSyncStatus('syncing');
+      try {
+        const res = await fetch('/api/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ state: stateOverride ?? state }),
+        });
+        if (!res.ok) {
+          setSyncStatus('error');
+          return false;
+        }
+        const data = (await res.json()) as { updatedAt?: string };
+        setLastSyncedAt(data.updatedAt || new Date().toISOString());
+        setSyncStatus('synced');
+        return true;
+      } catch {
+        setSyncStatus('error');
+        return false;
+      }
+    },
+    [syncToken, state]
+  );
+
+  const pullFromCloud = useCallback(
+    async (tokenOverride?: string): Promise<boolean> => {
+      const token = (tokenOverride ?? syncToken).trim();
+      if (!token) return false;
+      setSyncStatus('syncing');
+      try {
+        const res = await fetch('/api/sync', {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: 'no-store',
+        });
+        if (!res.ok) {
+          setSyncStatus('error');
+          return false;
+        }
+        const data = (await res.json()) as { state?: Partial<FinancialState> | null; updatedAt?: string | null };
+        if (data.state) {
+          skipNextCloudPushRef.current = true;
+          setState((prev) => normalizeState(data.state!, prev.theme));
+          setLastSyncedAt(data.updatedAt || new Date().toISOString());
+          setSyncStatus('synced');
+        } else {
+          // Si la nube aún está vacía, subir el estado actual para inicializarla
+          await pushToCloud(undefined, token);
+        }
+        return true;
+      } catch {
+        setSyncStatus('error');
+        return false;
+      }
+    },
+    [syncToken, pushToCloud]
+  );
+
+  const setSyncToken = useCallback(
+    (token: string) => {
+      const cleaned = token.trim();
+      setSyncTokenState(cleaned);
+      try {
+        if (cleaned) {
+          localStorage.setItem(SYNC_TOKEN_STORAGE_KEY, cleaned);
+        } else {
+          localStorage.removeItem(SYNC_TOKEN_STORAGE_KEY);
+          setSyncStatus('idle');
+          setLastSyncedAt(null);
+        }
+      } catch {
+        // ignore storage errors
+      }
+      if (cleaned) {
+        void pullFromCloud(cleaned);
+      }
+    },
+    [pullFromCloud]
+  );
+
+  // Carga inicial desde LocalStorage (con migración de v2 a v3) + token de nube
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) as 'dark' | 'light' | null;
+      const savedToken = localStorage.getItem(SYNC_TOKEN_STORAGE_KEY) || '';
 
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -101,12 +204,29 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       } else if (savedTheme) {
         setState((prev) => ({ ...prev, theme: savedTheme }));
       }
+      if (savedToken) {
+        setSyncTokenState(savedToken);
+      }
     } catch (e) {
       console.error('Error cargando LocalStorage:', e);
     } finally {
       setIsLoaded(true);
     }
   }, []);
+
+  // Traer datos de la nube al iniciar o al volver a abrir la PWA en iPhone
+  useEffect(() => {
+    if (!isLoaded || !syncToken) return;
+    void pullFromCloud(syncToken);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void pullFromCloud(syncToken);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isLoaded, syncToken, pullFromCloud]);
 
   // Sincronización del tema en el elemento <html>
   useEffect(() => {
@@ -127,7 +247,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.theme]);
 
-  // Guardado reactivo en LocalStorage
+  // Guardado reactivo en LocalStorage + Push debounced a Vercel Blob si hay syncToken
   useEffect(() => {
     if (isLoaded) {
       try {
@@ -135,8 +255,19 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         console.error('Error guardando en LocalStorage:', e);
       }
+
+      if (syncToken) {
+        if (skipNextCloudPushRef.current) {
+          skipNextCloudPushRef.current = false;
+          return;
+        }
+        if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = setTimeout(() => {
+          void pushToCloud(state, syncToken);
+        }, 700);
+      }
     }
-  }, [state, isLoaded]);
+  }, [state, isLoaded, syncToken, pushToCloud]);
 
   const toggleTheme = useCallback(() => {
     setState((prev) => ({
@@ -472,6 +603,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       value={{
         state,
         isLoaded,
+        syncToken,
+        syncStatus,
+        lastSyncedAt,
+        setSyncToken,
+        pullFromCloud,
+        pushToCloud,
         toggleFixedExpenseActive,
         toggleFixedExpensePaid,
         setFixedExpenseMethod,

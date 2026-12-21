@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { useFinance } from '@/context/FinanceContext';
 import {
@@ -8,7 +8,10 @@ import {
   Smartphone,
   FileJson,
   Download,
-  ShieldCheck,
+  Cloud,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
   ChevronRight,
   Share,
 } from 'lucide-react';
@@ -28,7 +31,17 @@ export function HelpHubSheet({
   onOpenIPhoneShortcuts,
   onOpenJsonGuide,
 }: HelpHubSheetProps) {
-  const { exportJson } = useFinance();
+  const { syncToken, syncStatus, lastSyncedAt, setSyncToken, pullFromCloud, exportJson } = useFinance();
+  const [tokenInput, setTokenInput] = useState(syncToken);
+
+  useEffect(() => {
+    if (isOpen) setTokenInput(syncToken);
+  }, [isOpen, syncToken]);
+
+  const handleSaveToken = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSyncToken(tokenInput.trim());
+  };
 
   const items = [
     {
@@ -44,8 +57,8 @@ export function HelpHubSheet({
     {
       icon: <Smartphone className="w-5 h-5 text-[var(--accent-teal)]" />,
       bg: 'bg-[var(--accent-teal-soft)]',
-      title: 'Configurar iPhone, Apple Pay y Siri',
-      desc: 'Crea atajos de voz, automatiza pagos de Apple Wallet y registra gastos con 1 toque.',
+      title: 'Atajos Silenciosos iPhone & Apple Pay',
+      desc: 'Registra gastos por debajo sin abrir Safari y sincronízalos automático con tu PWA.',
       action: () => {
         onClose();
         onOpenIPhoneShortcuts();
@@ -67,29 +80,106 @@ export function HelpHubSheet({
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Centro de Ayuda y Guías"
-      subtitle="Todo lo que necesitas para configurar la app en tu iPhone o PC"
+      title="Centro de Ayuda y Sincronización"
+      subtitle="Conecta tu nube privada, configura Apple Pay y accede a todas las guías"
     >
-      <div className="space-y-3">
-        {items.map((item) => (
-          <button
-            key={item.title}
-            type="button"
-            onClick={item.action}
-            className="w-full text-left p-4 rounded-2xl bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)]/40 border border-[var(--border-primary)] flex items-center justify-between gap-3 transition-colors active:scale-[0.99]"
-          >
-            <div className="flex items-start gap-3 min-w-0">
-              <div className={`w-10 h-10 rounded-xl ${item.bg} flex items-center justify-center shrink-0`}>
-                {item.icon}
-              </div>
-              <div className="min-w-0">
-                <h4 className="text-sm font-semibold text-[var(--text-primary)]">{item.title}</h4>
-                <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">{item.desc}</p>
-              </div>
+      <div className="space-y-4">
+        {/* Bloque de Sincronización en la Nube */}
+        <form
+          onSubmit={handleSaveToken}
+          className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+              <Cloud className="w-4 h-4 text-[var(--accent-blue)]" />
+              <span>Sincronización Nube (iPhone ↔ PC)</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
-          </button>
-        ))}
+
+            {syncToken && (
+              <span
+                className={`text-[11px] font-medium flex items-center gap-1 ${
+                  syncStatus === 'synced'
+                    ? 'text-[var(--accent-teal)]'
+                    : syncStatus === 'error'
+                    ? 'text-[var(--accent-rose)]'
+                    : 'text-[var(--accent-blue)]'
+                }`}
+              >
+                {syncStatus === 'synced' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                {syncStatus === 'error' && <AlertCircle className="w-3.5 h-3.5" />}
+                {syncStatus === 'syncing' && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                <span>
+                  {syncStatus === 'synced'
+                    ? 'Sincronizado'
+                    : syncStatus === 'error'
+                    ? 'Token inválido'
+                    : syncStatus === 'syncing'
+                    ? 'Sincronizando...'
+                    : 'Listo'}
+                </span>
+              </span>
+            )}
+          </div>
+
+          <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+            Pega tu <code>FINANZAS_SYNC_TOKEN</code> una sola vez aquí y en tu iPhone para sincronizar cambios y recibir gastos silenciosos de Apple Pay.
+          </p>
+
+          <div className="flex gap-2">
+            <input
+              type="password"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder="mf_..."
+              className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-base sm:text-xs font-mono text-[var(--text-primary)]"
+            />
+            <button
+              type="submit"
+              className="min-h-[42px] px-4 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold shrink-0"
+            >
+              Conectar
+            </button>
+            {syncToken && (
+              <button
+                type="button"
+                aria-label="Sincronizar ahora"
+                onClick={() => void pullFromCloud()}
+                className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-[var(--text-primary)] shrink-0"
+              >
+                <RefreshCw className={`w-4 h-4 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+          </div>
+
+          {lastSyncedAt && (
+            <p className="text-[10px] text-[var(--text-tertiary)] font-mono">
+              Última sincronización: {new Date(lastSyncedAt).toLocaleTimeString('es-CO')}
+            </p>
+          )}
+        </form>
+
+        {/* Guías */}
+        <div className="space-y-2.5">
+          {items.map((item) => (
+            <button
+              key={item.title}
+              type="button"
+              onClick={item.action}
+              className="w-full text-left p-4 rounded-2xl bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)]/40 border border-[var(--border-primary)] flex items-center justify-between gap-3 transition-colors active:scale-[0.99]"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div className={`w-10 h-10 rounded-xl ${item.bg} flex items-center justify-center shrink-0`}>
+                  {item.icon}
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-semibold text-[var(--text-primary)]">{item.title}</h4>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">{item.desc}</p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+            </button>
+          ))}
+        </div>
 
         {/* Instalar como App en iPhone */}
         <div className="p-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] space-y-1.5">
@@ -98,25 +188,19 @@ export function HelpHubSheet({
             <span>Instalar como App en tu iPhone (PWA)</span>
           </div>
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            Abre esta página en <strong>Safari</strong>, toca el botón <strong>Compartir</strong> (cuadro con flecha arriba) y elige <strong>&quot;Agregar a inicio&quot;</strong>. Se abrirá en pantalla completa como app nativa.
+            Abre esta página en <strong>Safari</strong>, toca <strong>Compartir</strong> y elige <strong>&quot;Agregar a inicio&quot;</strong>.
           </p>
         </div>
 
-        {/* Privacidad y respaldo */}
-        <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-secondary)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)]">
-            <ShieldCheck className="w-4 h-4 text-[var(--accent-teal)] shrink-0 mt-0.5" />
-            <span>
-              Tus datos viven <strong>solo en este navegador</strong>. Si cambias de equipo, descarga tu respaldo JSON.
-            </span>
-          </div>
+        {/* Respaldo manual */}
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={exportJson}
-            className="min-h-[36px] px-3.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-semibold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 shrink-0"
+            className="min-h-[38px] px-4 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Guardar JSON</span>
+            <span>Descargar copia JSON</span>
           </button>
         </div>
       </div>
