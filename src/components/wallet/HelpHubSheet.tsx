@@ -4,6 +4,12 @@ import React, { useState, useEffect } from 'react';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { useFinance } from '@/context/FinanceContext';
 import {
+  isBiometricAvailable,
+  isBiometricLockEnabled,
+  enableBiometricLock,
+  disableBiometricLock,
+} from '@/lib/biometricAuth';
+import {
   BookOpen,
   Smartphone,
   FileJson,
@@ -14,6 +20,7 @@ import {
   RefreshCw,
   ChevronRight,
   Share,
+  Fingerprint,
 } from 'lucide-react';
 
 interface HelpHubSheetProps {
@@ -33,10 +40,35 @@ export function HelpHubSheet({
 }: HelpHubSheetProps) {
   const { syncToken, syncStatus, lastSyncedAt, setSyncToken, pullFromCloud, exportJson } = useFinance();
   const [tokenInput, setTokenInput] = useState(syncToken);
+  const [bioSupported, setBioSupported] = useState(false);
+  const [bioEnabled, setBioEnabled] = useState(false);
+  const [bioFeedback, setBioFeedback] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) setTokenInput(syncToken);
+    if (isOpen) {
+      setTokenInput(syncToken);
+      setBioEnabled(isBiometricLockEnabled());
+      setBioFeedback(null);
+      void isBiometricAvailable().then(setBioSupported);
+    }
   }, [isOpen, syncToken]);
+
+  const handleToggleBiometric = async () => {
+    setBioFeedback(null);
+    if (bioEnabled) {
+      disableBiometricLock();
+      setBioEnabled(false);
+      setBioFeedback('Bloqueo biométrico desactivado.');
+      return;
+    }
+    const res = await enableBiometricLock();
+    if (res.ok) {
+      setBioEnabled(true);
+      setBioFeedback('Face ID / Huella activado en este dispositivo ✓');
+    } else {
+      setBioFeedback(res.error || 'No se pudo activar.');
+    }
+  };
 
   const handleSaveToken = (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,6 +189,43 @@ export function HelpHubSheet({
             </p>
           )}
         </form>
+
+        {/* Seguridad Biométrica */}
+        <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Fingerprint className="w-5 h-5 text-[var(--accent-blue)] shrink-0 mt-0.5" />
+              <div>
+                <h4 className="text-xs font-semibold text-[var(--text-primary)]">
+                  Bloqueo con Face ID / Huella
+                </h4>
+                <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                  {bioSupported
+                    ? 'Pide tu verificación biométrica al abrir la app en este dispositivo.'
+                    : 'Disponible en iPhone (Face ID/Touch ID), Android (Huella) o Windows Hello por HTTPS.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleToggleBiometric()}
+              disabled={!bioSupported && !bioEnabled}
+              className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold shrink-0 transition-all active:scale-95 disabled:opacity-40 ${
+                bioEnabled
+                  ? 'bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/30'
+                  : 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+              }`}
+            >
+              {bioEnabled ? 'Activo (Desactivar)' : 'Activar'}
+            </button>
+          </div>
+          {bioFeedback && (
+            <p className="text-[11px] font-medium text-[var(--text-primary)] pl-7">
+              {bioFeedback}
+            </p>
+          )}
+        </div>
 
         {/* Guías */}
         <div className="space-y-2.5">

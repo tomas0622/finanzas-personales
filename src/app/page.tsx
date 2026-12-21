@@ -10,6 +10,7 @@ import { DebtFutureSummary } from '@/components/wallet/DebtFutureSummary';
 import { GettingStartedGuideSheet } from '@/components/wallet/GettingStartedGuideSheet';
 import { FinanceEditorSheet } from '@/components/wallet/FinanceEditorSheet';
 import { HelpHubSheet } from '@/components/wallet/HelpHubSheet';
+import { BiometricLockGate } from '@/components/wallet/BiometricLockGate';
 import { PocketTracker } from '@/components/revolut/PocketTracker';
 import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
@@ -439,7 +440,9 @@ function DashboardContent() {
 export default function Page() {
   return (
     <FinanceProvider>
-      <DashboardContent />
+      <BiometricLockGate>
+        <DashboardContent />
+      </BiometricLockGate>
     </FinanceProvider>
   );
 }
