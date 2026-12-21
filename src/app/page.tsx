@@ -9,6 +9,7 @@ import { BankWalletCarousel } from '@/components/wallet/BankWalletCarousel';
 import { DebtFutureSummary } from '@/components/wallet/DebtFutureSummary';
 import { GettingStartedGuideSheet } from '@/components/wallet/GettingStartedGuideSheet';
 import { FinanceEditorSheet } from '@/components/wallet/FinanceEditorSheet';
+import { HelpHubSheet } from '@/components/wallet/HelpHubSheet';
 import { PocketTracker } from '@/components/revolut/PocketTracker';
 import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
@@ -53,6 +54,7 @@ function DashboardContent() {
   const [isCardDetailsOpen, setIsCardDetailsOpen] = useState(false);
   const [isGettingStartedOpen, setIsGettingStartedOpen] = useState(false);
   const [isIncomesEditorOpen, setIsIncomesEditorOpen] = useState(false);
+  const [isHelpHubOpen, setIsHelpHubOpen] = useState(false);
   const [expenseViewMode, setExpenseViewMode] = useState<'ALL' | 'MONTH' | 'FIXED'>('ALL');
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<MobileTabId>('hoy');
@@ -111,6 +113,7 @@ function DashboardContent() {
       <Header
         onOpenGeminiModal={() => setIsGeminiModalOpen(true)}
         onOpenJsonGuide={() => setIsJsonGuideOpen(true)}
+        onOpenHelpHub={() => setIsHelpHubOpen(true)}
       />
 
       {/* Navegación Segmentada Escritorio */}
@@ -420,6 +423,14 @@ function DashboardContent() {
         isOpen={isIncomesEditorOpen}
         onClose={() => setIsIncomesEditorOpen(false)}
         initialSection="INCOMES"
+      />
+
+      <HelpHubSheet
+        isOpen={isHelpHubOpen}
+        onClose={() => setIsHelpHubOpen(false)}
+        onOpenGettingStarted={() => setIsGettingStartedOpen(true)}
+        onOpenIPhoneShortcuts={() => setIsShortcutsModalOpen(true)}
+        onOpenJsonGuide={() => setIsJsonGuideOpen(true)}
       />
     </div>
   );

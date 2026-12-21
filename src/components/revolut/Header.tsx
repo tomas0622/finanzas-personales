@@ -2,14 +2,15 @@
 
 import React, { useRef } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { Download, Upload, Sparkles, RefreshCcw, Sun, Moon, FileJson } from 'lucide-react';
+import { Download, Upload, Sparkles, RefreshCcw, Sun, Moon, FileJson, HelpCircle } from 'lucide-react';
 
 interface HeaderProps {
   onOpenGeminiModal: () => void;
   onOpenJsonGuide: () => void;
+  onOpenHelpHub: () => void;
 }
 
-export function Header({ onOpenGeminiModal, onOpenJsonGuide }: HeaderProps) {
+export function Header({ onOpenGeminiModal, onOpenJsonGuide, onOpenHelpHub }: HeaderProps) {
   const { state, exportJson, importJson, resetToDefaults, toggleTheme } = useFinance();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -79,6 +80,18 @@ export function Header({ onOpenGeminiModal, onOpenJsonGuide }: HeaderProps) {
                 <span className="hidden sm:inline">Oscuro</span>
               </>
             )}
+          </button>
+
+          {/* Centro de Ayuda y Guías (siempre visible en móvil y PC) */}
+          <button
+            type="button"
+            onClick={onOpenHelpHub}
+            title="Ayuda, guía de inicio y configuración iPhone"
+            aria-label="Centro de Ayuda y Guías"
+            className="min-w-[40px] h-[40px] px-3 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] text-[var(--text-primary)] text-xs font-medium border border-[var(--border-primary)] transition-colors flex items-center justify-center gap-1.5 active:scale-95"
+          >
+            <HelpCircle className="w-4 h-4 text-[var(--accent-blue)]" />
+            <span className="hidden sm:inline">Ayuda</span>
           </button>
 
           {/* Guía y Plantilla JSON */}
