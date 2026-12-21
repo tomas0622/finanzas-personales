@@ -69,8 +69,16 @@ function normalizeState(raw: Partial<FinancialState>, themeOverride?: 'dark' | '
   };
   const cards = getConsolidatedCards(merged);
   const customDebts = getConsolidatedDebts(merged);
+  const isEffectivelyBlank =
+    Boolean(merged.isBlankStart) ||
+    (merged.incomes.salary === 0 &&
+      merged.incomes.primaDic === 0 &&
+      merged.fixedExpenses.length === 0 &&
+      merged.nuStatements.length === 0 &&
+      cards.length === 0);
   return {
     ...merged,
+    isBlankStart: isEffectivelyBlank,
     cards,
     customDebts,
     activeCardId: merged.activeCardId && cards.some((c) => c.id === merged.activeCardId) ? merged.activeCardId : cards[0]?.id,

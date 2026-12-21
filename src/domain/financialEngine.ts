@@ -187,8 +187,16 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
       ? state.cards.reduce((sum, c) => sum + (c.minimumPayment || 0), 0)
       : nuStatements[0]?.minimumPayment || 0;
 
+  const isEffectivelyBlank =
+    Boolean(state.isBlankStart) ||
+    (incomes.salary === 0 &&
+      incomes.primaDic === 0 &&
+      fixedExpenses.length === 0 &&
+      nuStatements.length === 0 &&
+      (state.cards || []).length === 0);
+
   // Gasto Especial Noviembre ($350.000 demo si no es inicio en blanco):
-  let specialExpensesTotal = !state.isBlankStart && specialExpenseNovMode === 1 ? 350000 : 0;
+  let specialExpensesTotal = !isEffectivelyBlank && specialExpenseNovMode === 1 ? 350000 : 0;
 
   // Sumar cualquier gasto personalizado registrado en Noviembre
   customSpecialExpenses.forEach((exp) => {
@@ -265,13 +273,21 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
     .filter((d) => d.isActive)
     .reduce((sum, d) => sum + (d.monthlyQuota || 0), 0);
 
-  // Extracto tarjetas mes siguiente y eventos especiales (cero valores fantasma en inicio en blanco)
-  const cuota350k = !state.isBlankStart && specialExpenseNovMode === 3 ? 121500 : 0;
-  let nuPaymentExpected = state.isBlankStart
-    ? (state.cards || []).reduce((sum, c) => sum + (c.minimumPayment || 0), 0) + cuota350k
-    : (nuStatements[1]?.minimumPayment || 682030) + cuota350k;
+  const isEffectivelyBlank =
+    Boolean(state.isBlankStart) ||
+    (incomes.salary === 0 &&
+      incomes.primaDic === 0 &&
+      fixedExpenses.length === 0 &&
+      nuStatements.length === 0 &&
+      (state.cards || []).length === 0);
 
-  let specialEvents = state.isBlankStart ? 0 : 1000000 + 298400;
+  // Extracto tarjetas mes siguiente y eventos especiales (cero valores fantasma en inicio en blanco)
+  const cuota350k = !isEffectivelyBlank && specialExpenseNovMode === 3 ? 121500 : 0;
+  let nuPaymentExpected = isEffectivelyBlank
+    ? (state.cards || []).reduce((sum, c) => sum + (c.minimumPayment || 0), 0) + cuota350k
+    : (nuStatements[1]?.minimumPayment ?? 0) + cuota350k;
+
+  let specialEvents = isEffectivelyBlank ? 0 : 1000000 + 298400;
 
   // Sumar cuotas o gastos custom de diciembre
   customSpecialExpenses.forEach((exp) => {
