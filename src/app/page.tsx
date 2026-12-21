@@ -105,7 +105,7 @@ function DashboardContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--surface-base)] text-[var(--text-primary)] flex flex-col font-sans transition-colors duration-300 relative">
+    <div className="min-h-screen bg-[var(--surface-base)] text-[var(--text-primary)] flex flex-col font-sans transition-colors duration-300 relative overflow-x-hidden">
       
       {/* Header limpio */}
       <Header

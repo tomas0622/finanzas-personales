@@ -20,10 +20,13 @@ export function PocketTracker() {
     setAmt('');
   };
 
-  const percentSpent = Math.min(100, (current.pocketSpent / current.targetBuffer) * 100);
+  const percentSpent =
+    current.targetBuffer > 0
+      ? Math.min(100, (current.pocketSpent / current.targetBuffer) * 100)
+      : 0;
 
   return (
-    <div className="bg-[var(--surface-raised)] rounded-[24px] p-6 sm:p-8 border border-[var(--border-primary)] space-y-6 shadow-sm">
+    <div className="bg-[var(--surface-raised)] rounded-[24px] p-4 sm:p-8 border border-[var(--border-primary)] space-y-5 shadow-sm overflow-hidden">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-[var(--border-primary)]">
         <div className="flex items-center gap-3">
@@ -64,29 +67,33 @@ export function PocketTracker() {
         </div>
       </div>
 
-      {/* Formulario Rápido para Anotar Gasto Diario */}
-      <form onSubmit={handleAdd} className="flex gap-2">
+      {/* Formulario Rápido para Anotar Gasto Diario (responsivo sin desborde en iOS) */}
+      <form onSubmit={handleAdd} className="flex flex-col sm:flex-row gap-2">
         <input
           type="text"
           value={desc}
           onChange={(e) => setDesc(e.target.value)}
           placeholder="ej. Almuerzo, Café, Salida"
-          className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] text-xs focus:border-[var(--accent-blue)] transition-colors"
+          className="w-full min-w-0 sm:flex-1 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] text-base sm:text-xs focus:border-[var(--accent-blue)] transition-colors"
         />
-        <input
-          type="number"
-          value={amt}
-          onChange={(e) => setAmt(e.target.value)}
-          placeholder="$ Valor"
-          className="w-28 px-4 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] font-mono text-xs focus:border-[var(--accent-blue)] transition-colors"
-        />
-        <button
-          type="submit"
-          className="px-4 py-2.5 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center gap-1.5 shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          <span className="hidden sm:inline">Anotar</span>
-        </button>
+        <div className="flex gap-2 shrink-0">
+          <input
+            type="number"
+            inputMode="numeric"
+            value={amt}
+            onChange={(e) => setAmt(e.target.value)}
+            placeholder="$ Valor"
+            className="flex-1 min-w-0 sm:w-28 sm:flex-none min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] font-mono text-base sm:text-xs focus:border-[var(--accent-blue)] transition-colors"
+          />
+          <button
+            type="submit"
+            aria-label="Anotar gasto"
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center justify-center gap-1.5 shadow-sm shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Anotar</span>
+          </button>
+        </div>
       </form>
 
       {/* Lista de Gastos Sueltos Registrados */}

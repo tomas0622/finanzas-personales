@@ -63,7 +63,7 @@ export function BottomTabBar({ activeTab, onSelectTab, onQuickAdd }: BottomTabBa
           <Plus className="w-6 h-6" />
         </button>
 
-        <TabButton id="tarjeta" label="Tarjeta" icon={<CreditCard className="w-5 h-5" />} />
+        <TabButton id="tarjeta" label="Tarjetas" icon={<CreditCard className="w-5 h-5" />} />
         <TabButton id="futuro" label="Futuro" icon={<TrendingUp className="w-5 h-5" />} />
       </div>
     </nav>

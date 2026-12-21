@@ -62,8 +62,8 @@ export function FixedExpensesTable() {
   };
 
   return (
-    <section className="py-12 border-b border-[var(--border-primary)] bg-[var(--surface-base)]">
-      <div className="max-w-[1200px] mx-auto px-6 space-y-6">
+    <section className="py-6 sm:py-10 border-b border-[var(--border-primary)] bg-[var(--surface-base)]">
+      <div className="max-w-[1100px] mx-auto px-4 sm:px-6 space-y-5">
         
         {/* Cabecera */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -84,7 +84,7 @@ export function FixedExpensesTable() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={handleCopyNotes}
@@ -130,14 +130,15 @@ export function FixedExpensesTable() {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Nombre del rubro"
-              className="px-3 py-2 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)] focus:border-[var(--accent-blue)]"
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base sm:text-xs text-[var(--text-primary)] focus:border-[var(--accent-blue)]"
             />
             <input
               type="number"
+              inputMode="numeric"
               value={newAmt}
               onChange={(e) => setNewAmt(e.target.value)}
               placeholder="Monto COP"
-              className="px-3 py-2 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-mono text-[var(--text-primary)] focus:border-[var(--accent-blue)]"
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base sm:text-xs font-mono text-[var(--text-primary)] focus:border-[var(--accent-blue)]"
             />
             <select
               value={newMethod}
@@ -338,7 +339,7 @@ export function FixedExpensesTable() {
 
                     {/* Nombre y Categoría */}
                     <td className="py-3 px-4">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         <span className="font-semibold text-[var(--text-primary)]">{f.name}</span>
                         {f.category && (
                           <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[var(--surface-sunken)] text-[var(--text-secondary)] border border-[var(--border-primary)]">
