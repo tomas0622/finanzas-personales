@@ -56,7 +56,7 @@ export function DebtFutureSummary() {
           </span>
           <span className="text-[11px] text-[var(--accent-teal)] font-medium block mt-1">
             {totalOtherDebtBalance > 0
-              ? `Estimado a $0 en ${schedule.cellMonthsToZero} meses`
+              ? `En ${schedule.cellMonthsToZero}m (con excedente) · ${schedule.minPayMonthsToZero}m (solo cuotas)`
               : 'Sin saldo pendiente'}
           </span>
         </div>
@@ -78,9 +78,9 @@ export function DebtFutureSummary() {
           <span className="text-lg font-mono font-bold text-[var(--text-primary)] tabular-nums block mt-0.5">
             {formatCop(totalMonthlyQuotas)}/mes
           </span>
-          <span className="text-[11px] text-[var(--text-tertiary)] block mt-1">
+          <span className="text-[11px] text-[var(--text-tertiary)] block mt-1 truncate">
             {debtsList.length > 0
-              ? debtsList.map((d) => d.name).slice(0, 2).join(' · ')
+              ? debtsList.map((d) => d.name).join(' · ')
               : 'Toca "Editar deudas" para agregar'}
           </span>
         </div>

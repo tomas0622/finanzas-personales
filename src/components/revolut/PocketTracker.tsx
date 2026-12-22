@@ -6,8 +6,13 @@ import { calculateCurrentMonth, formatCop } from '@/domain/financialEngine';
 import { Plus, Trash2, Wallet, Coffee, Pencil, Check } from 'lucide-react';
 
 export function PocketTracker() {
-  const { state, addPocketExpense, deletePocketExpense, updateTargetBuffer } = useFinance();
+  const { state, addPocketExpense, deletePocketExpense, togglePocketReimbursable, updateTargetBuffer } = useFinance();
   const current = calculateCurrentMonth(state);
+
+  const now = new Date();
+  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysRemaining = Math.max(1, lastDayOfMonth - now.getDate() + 1);
+  const dailySafeBudget = Math.round(current.pocketAvailable / daysRemaining);
 
   const [desc, setDesc] = useState('');
   const [amt, setAmt] = useState('');
@@ -114,9 +119,11 @@ export function PocketTracker() {
 
       {/* Barra de Progreso */}
       <div>
-        <div className="flex justify-between text-xs font-mono text-[var(--text-secondary)] mb-2">
+        <div className="flex justify-between text-xs font-mono text-[var(--text-secondary)] mb-2 flex-wrap gap-1">
           <span>Gastado: {formatCop(current.pocketSpent)} ({percentSpent.toFixed(0)}%)</span>
-          <span>Tope real: {formatCop(realPocketCap)}</span>
+          <span>
+            Ritmo sugerido: <strong className="text-[var(--text-primary)]">{formatCop(dailySafeBudget)}/día</strong> ({daysRemaining}d) · Tope: {formatCop(realPocketCap)}
+          </span>
         </div>
         <div className="w-full h-3 bg-[var(--surface-sunken)] rounded-full overflow-hidden border border-[var(--border-primary)] p-0.5">
           <div
@@ -169,17 +176,31 @@ export function PocketTracker() {
               key={p.id}
               className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs hover:border-[var(--border-active)] transition-colors"
             >
-              <div className="flex items-center gap-2">
-                <Coffee className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
-                <span className="text-[var(--text-primary)] font-medium">{p.description}</span>
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <Coffee className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
+                <span className={`font-medium truncate ${p.isReimbursable ? 'line-through text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>
+                  {p.description}
+                </span>
                 {p.source && (
                   <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[var(--border-primary)] text-[var(--text-secondary)]">
-                    {p.source}
+                    {p.cardName ? `${p.cardName}` : p.source}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-3">
-                <span className="font-mono font-semibold text-[var(--text-primary)]">
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => togglePocketReimbursable(p.id)}
+                  title="Marcar como reembolsable (no resta del bolsillo)"
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                    p.isReimbursable
+                      ? 'bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border-[var(--accent-teal)]/30'
+                      : 'bg-[var(--surface-raised)] text-[var(--text-tertiary)] border-[var(--border-primary)]'
+                  }`}
+                >
+                  {p.isReimbursable ? 'Reembolsable' : 'Propio'}
+                </button>
+                <span className={`font-mono font-semibold ${p.isReimbursable ? 'text-[var(--text-tertiary)] line-through' : 'text-[var(--text-primary)]'}`}>
                   -{formatCop(p.amount)}
                 </span>
                 <button

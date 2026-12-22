@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { calculateCurrentMonth, formatCop } from '@/domain/financialEngine';
+import { calculateCurrentMonth, formatCop, getConsolidatedDebts } from '@/domain/financialEngine';
+import { IncomeCategory } from '@/types/finance';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
-import { Check, Coffee, Calculator } from 'lucide-react';
+import { Check, Coffee, Calculator, TrendingUp, ArrowRight } from 'lucide-react';
 
 interface QuickAddSheetProps {
   isOpen: boolean;
@@ -12,116 +13,308 @@ interface QuickAddSheetProps {
   onGoToSimulator: () => void;
 }
 
-export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddSheetProps) {
-  const { state, addPocketExpense } = useFinance();
-  const current = calculateCurrentMonth(state);
+type QuickTab = 'EXPENSE' | 'INCOME' | 'DEBT_PAY';
 
+export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddSheetProps) {
+  const { state, addPocketExpense, addIncomeEntry, applySavingsToDebt } = useFinance();
+  const current = calculateCurrentMonth(state);
+  const debts = getConsolidatedDebts(state).filter((d) => d.isActive);
+  const availableSurplus = Math.max(0, current.marginVsBuffer) + (state.incomes.savingsDic || 0);
+
+  const [tab, setTab] = useState<QuickTab>('EXPENSE');
   const [desc, setDesc] = useState('');
   const [amountStr, setAmountStr] = useState('');
-  const [savedToast, setSavedToast] = useState(false);
+  const [isReimbursable, setIsReimbursable] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Ingresos
+  const [incomeCategory, setIncomeCategory] = useState<IncomeCategory>('OVERTIME');
+  const [incomeStatus, setIncomeStatus] = useState<'RECEIVED' | 'PENDING'>('RECEIVED');
+
+  // Abono a deuda
+  const [selectedDebtId, setSelectedDebtId] = useState<string>(debts[0]?.id || '');
+
+  const [savedToast, setSavedToast] = useState<string | null>(null);
+
+  const finishWithToast = (msg: string) => {
+    setDesc('');
+    setAmountStr('');
+    setIsReimbursable(false);
+    setSavedToast(msg);
+    setTimeout(() => {
+      setSavedToast(null);
+      onClose();
+    }, 700);
+  };
+
+  const handleSubmitExpense = (e: React.FormEvent) => {
     e.preventDefault();
     const val = parseFloat(amountStr);
     if (!desc.trim() || isNaN(val) || val <= 0) return;
-    addPocketExpense(desc.trim(), val, 'MANUAL');
-    setDesc('');
-    setAmountStr('');
-    setSavedToast(true);
-    setTimeout(() => {
-      setSavedToast(false);
-      onClose();
-    }, 700);
+    addPocketExpense(desc.trim(), val, 'MANUAL', { isReimbursable });
+    finishWithToast('¡Gasto registrado!');
+  };
+
+  const handleSubmitIncome = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(amountStr);
+    if (!desc.trim() || isNaN(val) || val <= 0) return;
+    addIncomeEntry({
+      description: desc.trim(),
+      amount: Math.round(val),
+      date: new Date().toISOString().split('T')[0],
+      category: incomeCategory,
+      status: incomeStatus,
+    });
+    finishWithToast(incomeStatus === 'RECEIVED' ? '¡Ingreso sumado!' : '¡Cuenta por cobrar guardada!');
+  };
+
+  const handleSubmitDebtPay = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetId = selectedDebtId || debts[0]?.id;
+    const val = Math.min(availableSurplus, Math.round(parseFloat(amountStr) || 0));
+    if (!targetId || val <= 0) return;
+    applySavingsToDebt(targetId, val);
+    finishWithToast('¡Abono aplicado a deuda!');
   };
 
   return (
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Anotar gasto rápido"
-      subtitle={`Disponible en bolsillo hoy: ${formatCop(current.pocketAvailable)}`}
+      title="Registro rápido"
+      subtitle={`Bolsillo hoy: ${formatCop(current.pocketAvailable)} · Excedente libre: ${formatCop(availableSurplus)}`}
     >
-      <div className="space-y-5">
-        {/* Presets rápidos táctiles */}
-        <div className="flex flex-wrap gap-2">
-          {[
-            { label: 'Café $8k', desc: 'Café', amt: '8000' },
-            { label: 'Almuerzo $22k', desc: 'Almuerzo', amt: '22000' },
-            { label: 'Transporte $15k', desc: 'Transporte', amt: '15000' },
-            { label: 'Salida $50k', desc: 'Salida', amt: '50000' },
-          ].map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              onClick={() => {
-                setDesc(preset.desc);
-                setAmountStr(preset.amt);
-              }}
-              className="min-h-[40px] px-3.5 py-2 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] hover:border-[var(--accent-blue)] text-xs font-medium text-[var(--text-primary)] active:scale-95 transition-all"
-            >
-              {preset.label}
-            </button>
-          ))}
+      <div className="space-y-4">
+        {/* Selector de 3 modos */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
+          <button
+            type="button"
+            onClick={() => setTab('EXPENSE')}
+            className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+              tab === 'EXPENSE'
+                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            Gasto
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('INCOME')}
+            className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+              tab === 'INCOME'
+                ? 'bg-[var(--accent-teal)] text-white'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            Ingreso
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('DEBT_PAY')}
+            className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+              tab === 'DEBT_PAY'
+                ? 'bg-[var(--accent-blue)] text-white'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            Abono deuda
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-              ¿En qué gastaste?
-            </label>
+        {tab === 'EXPENSE' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { label: 'Café $8k', desc: 'Café', amt: '8000' },
+                { label: 'Almuerzo $22k', desc: 'Almuerzo', amt: '22000' },
+                { label: 'Transporte $15k', desc: 'Transporte', amt: '15000' },
+                { label: 'Salida $50k', desc: 'Salida', amt: '50000' },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setDesc(preset.desc);
+                    setAmountStr(preset.amt);
+                  }}
+                  className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] hover:border-[var(--accent-blue)] text-xs font-medium text-[var(--text-primary)] active:scale-95 transition-all"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleSubmitExpense} className="space-y-3">
+              <input
+                type="text"
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+                placeholder="¿En qué gastaste? (Ej. Almuerzo, Uber)"
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] text-base sm:text-sm"
+              />
+              <input
+                type="number"
+                inputMode="numeric"
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+                placeholder="Valor en COP"
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono tabular-nums text-base sm:text-sm"
+              />
+              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer px-1">
+                <input
+                  type="checkbox"
+                  checked={isReimbursable}
+                  onChange={(e) => setIsReimbursable(e.target.checked)}
+                />
+                <span>Es reembolsable (no descontar de mi bolsillo de {formatCop(current.targetBuffer)})</span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={!desc.trim() || !amountStr || parseFloat(amountStr) <= 0}
+                className="w-full min-h-[48px] rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 shadow-sm"
+              >
+                {savedToast ? (
+                  <>
+                    <Check className="w-4 h-4 text-[var(--accent-teal)]" />
+                    <span>{savedToast}</span>
+                  </>
+                ) : (
+                  <>
+                    <Coffee className="w-4 h-4" />
+                    <span>Registrar gasto</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {tab === 'INCOME' && (
+          <form onSubmit={handleSubmitIncome} className="space-y-3">
             <input
               type="text"
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
-              placeholder="Ej. Almuerzo, Café, Uber"
-              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] focus:border-[var(--accent-blue)]"
+              placeholder="Concepto (Ej. Horas extras, Reembolso salida)"
+              className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] text-base sm:text-sm"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-              Valor (COP)
-            </label>
             <input
               type="number"
               inputMode="numeric"
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
-              placeholder="25000"
-              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono tabular-nums focus:border-[var(--accent-blue)]"
+              placeholder="Valor en COP"
+              className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono tabular-nums text-base sm:text-sm"
             />
-          </div>
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={incomeCategory}
+                onChange={(e) => setIncomeCategory(e.target.value as IncomeCategory)}
+                className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+              >
+                <option value="OVERTIME">Horas extras / Bono</option>
+                <option value="REIMBURSEMENT">Reembolso / Cobro</option>
+                <option value="YIELD">Rendimiento / Intereses</option>
+                <option value="SALARY">Salario / Honorarios</option>
+                <option value="OTHER">Otro ingreso</option>
+              </select>
+              <select
+                value={incomeStatus}
+                onChange={(e) => setIncomeStatus(e.target.value as 'RECEIVED' | 'PENDING')}
+                className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+              >
+                <option value="RECEIVED">Ya recibido (suma hoy)</option>
+                <option value="PENDING">Por cobrar (pendiente)</option>
+              </select>
+            </div>
 
-          <button
-            type="submit"
-            disabled={!desc.trim() || !amountStr || parseFloat(amountStr) <= 0}
-            className="w-full min-h-[48px] rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 shadow-sm"
-          >
-            {savedToast ? (
-              <>
-                <Check className="w-4 h-4 text-[var(--accent-teal)]" />
-                <span>¡Gasto registrado!</span>
-              </>
+            <button
+              type="submit"
+              disabled={!desc.trim() || !amountStr || parseFloat(amountStr) <= 0}
+              className="w-full min-h-[48px] rounded-full bg-[var(--accent-teal)] text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 shadow-sm"
+            >
+              {savedToast ? (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>{savedToast}</span>
+                </>
+              ) : (
+                <>
+                  <TrendingUp className="w-4 h-4" />
+                  <span>{incomeStatus === 'RECEIVED' ? 'Sumar ingreso al mes' : 'Guardar cuenta por cobrar'}</span>
+                </>
+              )}
+            </button>
+          </form>
+        )}
+
+        {tab === 'DEBT_PAY' && (
+          <form onSubmit={handleSubmitDebtPay} className="space-y-3">
+            {debts.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)] p-3 rounded-xl bg-[var(--surface-sunken)]">
+                No tienes deudas activas registradas para abonar.
+              </p>
+            ) : availableSurplus <= 0 ? (
+              <p className="text-xs text-[var(--text-secondary)] p-3 rounded-xl bg-[var(--surface-sunken)]">
+                No tienes excedente libre disponible este mes para abonar extra.
+              </p>
             ) : (
               <>
-                <Coffee className="w-4 h-4" />
-                <span>Descontar del bolsillo</span>
+                <select
+                  value={selectedDebtId || debts[0]?.id}
+                  onChange={(e) => setSelectedDebtId(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+                >
+                  {debts.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} (Saldo: {formatCop(d.remainingBalance)})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  max={availableSurplus}
+                  value={amountStr}
+                  onChange={(e) => setAmountStr(e.target.value)}
+                  placeholder={`Máximo ${formatCop(availableSurplus)}`}
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono tabular-nums text-base sm:text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={!amountStr || parseFloat(amountStr) <= 0}
+                  className="w-full min-h-[48px] rounded-full bg-[var(--accent-blue)] text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 shadow-sm"
+                >
+                  {savedToast ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>{savedToast}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Abonar a deuda</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
               </>
             )}
-          </button>
-        </form>
+          </form>
+        )}
 
-        <div className="pt-3 border-t border-[var(--border-primary)]">
+        <div className="pt-2 border-t border-[var(--border-primary)]">
           <button
             type="button"
             onClick={() => {
               onClose();
               onGoToSimulator();
             }}
-            className="w-full min-h-[44px] rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center gap-2 active:scale-95 transition-all"
+            className="w-full min-h-[40px] rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center gap-2"
           >
-            <Calculator className="w-4 h-4 text-[var(--accent-blue)]" />
-            <span>¿Es una compra a cuotas? Ir al Simulador</span>
+            <Calculator className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
+            <span>¿Compra a cuotas? Probar en el Simulador</span>
           </button>
         </div>
       </div>

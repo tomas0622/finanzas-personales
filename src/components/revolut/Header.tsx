@@ -2,7 +2,7 @@
 
 import React, { useRef } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { Download, Upload, Sparkles, RefreshCcw, Sun, Moon, FileJson, HelpCircle } from 'lucide-react';
+import { Download, Upload, Sparkles, RefreshCcw, Sun, Moon, FileJson, Settings2 } from 'lucide-react';
 
 interface HeaderProps {
   onOpenGeminiModal: () => void;
@@ -59,47 +59,47 @@ export function Header({ onOpenGeminiModal, onOpenJsonGuide, onOpenHelpHub }: He
           </div>
         </div>
 
-        {/* Acciones limpias (sin saturación en móvil) */}
+        {/* Acciones limpias (sin truncar el título en iPhone) */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* Toggle Modo Claro / Oscuro */}
+          {/* Toggle Modo Claro / Oscuro (solo desktop; en móvil vive dentro de Ajustes) */}
           <button
             type="button"
             onClick={toggleTheme}
             title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
             aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-            className="min-w-[40px] h-[40px] px-3 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-primary)] flex items-center justify-center gap-1.5 transition-colors active:scale-95 text-xs font-medium"
+            className="hidden sm:flex min-w-[40px] h-[40px] px-3 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-primary)] items-center justify-center gap-1.5 transition-colors active:scale-95 text-xs font-medium"
           >
             {isDark ? (
               <>
                 <Sun className="w-4 h-4 text-[#F59E0B]" />
-                <span className="hidden sm:inline">Claro</span>
+                <span>Claro</span>
               </>
             ) : (
               <>
                 <Moon className="w-4 h-4 text-[var(--accent-blue)]" />
-                <span className="hidden sm:inline">Oscuro</span>
+                <span>Oscuro</span>
               </>
             )}
           </button>
 
-          {/* Centro de Ayuda y Guías (siempre visible en móvil y PC) */}
+          {/* Ajustes, Guías y Datos (siempre visible, agrupa Tema, JSON, Nube, Face ID y Guías) */}
           <button
             type="button"
             onClick={onOpenHelpHub}
-            title="Ayuda, guías y sincronización iPhone"
-            aria-label="Centro de Ayuda y Guías"
-            className="min-w-[40px] h-[40px] px-3 rounded-full bg-[var(--accent-blue-soft)] hover:opacity-90 text-[var(--accent-blue)] text-xs font-semibold border border-[var(--border-accent)] transition-all flex items-center justify-center gap-1.5 active:scale-95"
+            title="Ajustes, guías, datos y sincronización"
+            aria-label="Ajustes y Guías"
+            className="min-w-[40px] h-[40px] px-3 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] text-[var(--text-primary)] text-xs font-semibold border border-[var(--border-primary)] transition-all flex items-center justify-center gap-1.5 active:scale-95"
           >
-            <HelpCircle className="w-4 h-4" />
-            <span>Guías</span>
+            <Settings2 className="w-4 h-4 text-[var(--accent-blue)]" />
+            <span className="hidden sm:inline">Ajustes y Guías</span>
           </button>
 
-          {/* Guía y Plantilla JSON */}
+          {/* Mis Datos solo desktop (en móvil está en Ajustes) */}
           <button
             type="button"
             onClick={onOpenJsonGuide}
             title="Configurar datos con AI o JSON"
-            className="h-[40px] px-3.5 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] text-[var(--text-primary)] text-xs font-medium border border-[var(--border-primary)] transition-colors flex items-center gap-1.5 active:scale-95"
+            className="hidden md:flex h-[40px] px-3.5 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] text-[var(--text-primary)] text-xs font-medium border border-[var(--border-primary)] transition-colors items-center gap-1.5 active:scale-95"
           >
             <FileJson className="w-3.5 h-3.5 text-[var(--accent-blue)]" />
             <span>Mis Datos</span>

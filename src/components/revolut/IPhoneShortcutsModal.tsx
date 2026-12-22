@@ -130,11 +130,22 @@ export function IPhoneShortcutsModal({ isOpen, onClose }: IPhoneShortcutsModalPr
               <li>En <strong>Atajos → Automatización → + → Transacción</strong>, selecciona tus tarjetas y activa <strong>Ejecutar de inmediato</strong>.</li>
               <li>Elige <strong>Nueva automatización en blanco</strong> y agrega <strong>Obtener contenido de URL</strong>.</li>
               <li>Configura Método <strong>POST</strong>, los mismos Encabezados (<code>Authorization</code> y <code>Content-Type</code>) y Cuerpo <strong>JSON</strong>:</li>
-              <li>En <code>amount</code> selecciona <strong>Entrada de atajo → Monto</strong>; en <code>description</code> elige <strong>Entrada de atajo → Comercio</strong>; y en <code>source</code> escribe <code>APPLE_PAY</code>.</li>
+              <li>En <code>amount</code> selecciona <strong>Entrada de atajo → Monto</strong>; en <code>description</code> elige <strong>Entrada de atajo → Comercio</strong>; y opcionalmente en <code>cardName</code> escribe el nombre de tu tarjeta (ej. <code>Nu</code>) para sumar automáticamente al próximo corte.</li>
             </ol>
           </div>
 
-          {/* Paso 3: Instalar PWA */}
+          {/* Paso a paso Atajo 3: Registrar Ingresos con Siri */}
+          <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+              <Mic className="w-4 h-4 text-[var(--accent-teal)]" />
+              <span>3. Atajo &quot;Registrar ingreso&quot; (Horas extras / Reembolsos)</span>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              Duplica el atajo anterior apuntando a <code>{currentOrigin}/api/ingreso</code> con <code>amount</code> y <code>description</code> (y opcional <code>category</code>: <code>OVERTIME</code> o <code>REIMBURSEMENT</code>). Al decir <em>&quot;Oye Siri, registrar ingreso&quot;</em> se suma directo a tu bitácora del mes.
+            </p>
+          </div>
+
+          {/* Paso 4: Instalar PWA */}
           <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-1.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
               <Share className="w-4 h-4 text-[var(--accent-blue)]" />

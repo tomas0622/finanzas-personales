@@ -15,6 +15,9 @@ const IncomingExpenseSchema = z
     desc: z.string().optional(),
     concepto: z.string().optional(),
     comercio: z.string().optional(),
+    cardName: z.string().optional(),
+    tarjeta: z.string().optional(),
+    isReimbursable: z.boolean().optional(),
     source: z.enum(['MANUAL', 'APPLE_PAY', 'EXTRACTO']).optional(),
   })
   .passthrough();
@@ -50,13 +53,16 @@ export async function POST(req: Request) {
       );
     }
 
+    const roundedAmount = Math.round(amount);
     const description =
       (d.description || d.desc || d.concepto || d.comercio || '').trim() || 'Gasto Apple Pay / Atajo';
+    const cardName = (d.cardName || d.tarjeta || '').trim();
 
     const envelope = await readCloudState();
     const currentState = envelope?.state || {
       ...INITIAL_FINANCIAL_STATE,
       isBlankStart: true,
+      isDemoSeed: false,
       targetMonthlyBuffer: 0,
       incomes: { salary: 0, savingsNov: 0, primaDic: 0, extras: 0 },
       fixedExpenses: [],
@@ -75,26 +81,87 @@ export async function POST(req: Request) {
       day: '2-digit',
     }).format(new Date());
 
-    const newExpense: PocketExpense = {
-      id: `pocket-api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      description,
-      amount: Math.round(amount),
-      date: bogotaDate,
-      source: d.source || 'APPLE_PAY',
-    };
+    // 1. Enrutamiento por tarjeta (si cardName coincide con alguna tarjeta configurada, suma a su saldo y próximo corte)
+    let routedCardAlias: string | null = null;
+    const updatedCards = (currentState.cards || []).map((c) => {
+      if (!cardName) return c;
+      const needle = cardName.toLowerCase();
+      const matchesCard =
+        c.alias.toLowerCase().includes(needle) ||
+        c.bankName.toLowerCase().includes(needle) ||
+        c.bankId.toLowerCase() === needle;
+
+      if (!matchesCard) return c;
+      routedCardAlias = c.alias;
+
+      const stmts = [...(c.statements || [])];
+      if (stmts.length >= 2) {
+        stmts[1] = {
+          ...stmts[1],
+          minimumPayment: (stmts[1].minimumPayment || 0) + roundedAmount,
+        };
+      } else if (stmts.length === 1) {
+        stmts.push({
+          monthName: 'Próximo Mes',
+          cutDate: `Corte día ${c.cutDay}`,
+          payDate: `Pago día ${c.payDay}`,
+          minimumPayment: roundedAmount,
+          isEstimated: true,
+        });
+      }
+
+      return {
+        ...c,
+        totalDebt: (c.totalDebt || 0) + roundedAmount,
+        statements: stmts,
+      };
+    });
+
+    // 2. Reglas de autoclasificación por comercio: evitar doble descuento si ya pertenece a un gasto fijo
+    const lowerDesc = description.toLowerCase();
+    const matchedRule = (currentState.merchantRules || []).find(
+      (r) => r.keyword.trim() && lowerDesc.includes(r.keyword.trim().toLowerCase())
+    );
+
+    let updatedFixed = currentState.fixedExpenses || [];
+    let classifiedAs: 'FIXED' | 'POCKET' = 'POCKET';
+    let updatedPocket = currentState.pocketExpenses || [];
+
+    if (matchedRule && matchedRule.targetType === 'FIXED' && matchedRule.fixedExpenseId) {
+      classifiedAs = 'FIXED';
+      updatedFixed = updatedFixed.map((f) =>
+        f.id === matchedRule.fixedExpenseId ? { ...f, isPaid: true } : f
+      );
+    } else {
+      const newExpense: PocketExpense = {
+        id: `pocket-api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        description,
+        amount: roundedAmount,
+        date: bogotaDate,
+        source: d.source || 'APPLE_PAY',
+        cardName: cardName || undefined,
+        isReimbursable: Boolean(d.isReimbursable),
+      };
+      updatedPocket = [newExpense, ...updatedPocket];
+    }
 
     const updatedState = {
       ...currentState,
-      pocketExpenses: [newExpense, ...(currentState.pocketExpenses || [])],
+      cards: updatedCards,
+      fixedExpenses: updatedFixed,
+      pocketExpenses: updatedPocket,
     };
 
     const saved = await writeCloudState(updatedState);
 
     return NextResponse.json({
       ok: true,
-      added: newExpense,
+      classifiedAs,
+      routedCard: routedCardAlias,
+      amount: roundedAmount,
+      description,
       updatedAt: saved.updatedAt,
-      pocketCount: updatedState.pocketExpenses.length,
+      pocketCount: updatedPocket.length,
     });
   } catch (err) {
     console.error('Error registrando gasto silencioso:', err);

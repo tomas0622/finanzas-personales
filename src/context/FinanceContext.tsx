@@ -12,6 +12,8 @@ import {
   CreditPurchase,
   DebtData,
   CustomDebtItem,
+  IncomeEntry,
+  MerchantRule,
 } from '@/types/finance';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from '@/domain/jsonValidator';
@@ -42,8 +44,20 @@ interface FinanceContextType {
   setSpecialExpenseNovMode: (mode: 1 | 3) => void;
   addCustomSpecialExpense: (expense: Omit<SpecialExpenseDynamic, 'id' | 'createdAt'>) => void;
   deleteCustomSpecialExpense: (id: string) => void;
-  addPocketExpense: (description: string, amount: number, source?: 'MANUAL' | 'APPLE_PAY' | 'EXTRACTO') => void;
+  addPocketExpense: (
+    description: string,
+    amount: number,
+    source?: 'MANUAL' | 'APPLE_PAY' | 'EXTRACTO',
+    options?: { cardName?: string; isReimbursable?: boolean }
+  ) => void;
+  togglePocketReimbursable: (id: string) => void;
   deletePocketExpense: (id: string) => void;
+  addIncomeEntry: (entry: Omit<IncomeEntry, 'id'>) => void;
+  toggleIncomeEntryStatus: (id: string) => void;
+  deleteIncomeEntry: (id: string) => void;
+  addMerchantRule: (rule: Omit<MerchantRule, 'id'>) => void;
+  deleteMerchantRule: (id: string) => void;
+  uncheckAllFixedExpenses: () => void;
   addLoadedStatement: (statement: LoadedStatement) => void;
   deleteLoadedStatement: (id: string) => void;
   setActiveCard: (id: string) => void;
@@ -445,13 +459,20 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addPocketExpense = useCallback(
-    (description: string, amount: number, source: 'MANUAL' | 'APPLE_PAY' | 'EXTRACTO' = 'MANUAL') => {
+    (
+      description: string,
+      amount: number,
+      source: 'MANUAL' | 'APPLE_PAY' | 'EXTRACTO' = 'MANUAL',
+      options?: { cardName?: string; isReimbursable?: boolean }
+    ) => {
       const newPocket: PocketExpense = {
         id: `pkt-${Date.now()}`,
         description,
         amount,
-        date: new Date().toISOString(),
+        date: new Date().toISOString().split('T')[0],
         source,
+        cardName: options?.cardName,
+        isReimbursable: options?.isReimbursable,
       };
       setState((prev) => ({
         ...prev,
@@ -460,6 +481,67 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const togglePocketReimbursable = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      pocketExpenses: prev.pocketExpenses.map((p) =>
+        p.id === id ? { ...p, isReimbursable: !p.isReimbursable } : p
+      ),
+    }));
+  }, []);
+
+  const addIncomeEntry = useCallback((entry: Omit<IncomeEntry, 'id'>) => {
+    const newEntry: IncomeEntry = {
+      ...entry,
+      id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    setState((prev) => ({
+      ...prev,
+      incomeEntries: [newEntry, ...(prev.incomeEntries || [])],
+    }));
+  }, []);
+
+  const toggleIncomeEntryStatus = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      incomeEntries: (prev.incomeEntries || []).map((e) =>
+        e.id === id ? { ...e, status: e.status === 'RECEIVED' ? 'PENDING' : 'RECEIVED' } : e
+      ),
+    }));
+  }, []);
+
+  const deleteIncomeEntry = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      incomeEntries: (prev.incomeEntries || []).filter((e) => e.id !== id),
+    }));
+  }, []);
+
+  const addMerchantRule = useCallback((rule: Omit<MerchantRule, 'id'>) => {
+    const newRule: MerchantRule = {
+      ...rule,
+      id: `rule-${Date.now()}`,
+    };
+    setState((prev) => ({
+      ...prev,
+      merchantRules: [...(prev.merchantRules || []), newRule],
+    }));
+  }, []);
+
+  const deleteMerchantRule = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      merchantRules: (prev.merchantRules || []).filter((r) => r.id !== id),
+    }));
+  }, []);
+
+  const uncheckAllFixedExpenses = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      fixedExpenses: prev.fixedExpenses.map((f) => ({ ...f, isPaid: false })),
+    }));
+  }, []);
 
   const deletePocketExpense = useCallback((id: string) => {
     setState((prev) => ({
@@ -742,7 +824,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         addCustomSpecialExpense,
         deleteCustomSpecialExpense,
         addPocketExpense,
+        togglePocketReimbursable,
         deletePocketExpense,
+        addIncomeEntry,
+        toggleIncomeEntryStatus,
+        deleteIncomeEntry,
+        addMerchantRule,
+        deleteMerchantRule,
+        uncheckAllFixedExpenses,
         addLoadedStatement,
         deleteLoadedStatement,
         setActiveCard,

@@ -37,6 +37,7 @@ export function getConsolidatedDebts(state: FinancialState): CustomDebtItem[] {
       monthlyQuota: debts.cellMandatoryMonthly,
       remainingBalance: debts.cellCurrentBalance,
       extraPaymentThisMonth: debts.cellExtraPaymentNov,
+      interestRateMv: debts.cellRateMv || 0,
       isPriority: true,
       isActive: true,
     });
@@ -193,8 +194,12 @@ export function calculateInstallmentPayment(totalAmount: number, installments: n
 export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult {
   const { incomes, fixedExpenses, nuStatements, specialExpenseNovMode, targetMonthlyBuffer, pocketExpenses, customSpecialExpenses = [] } = state;
 
-  // Ingresos Noviembre: Salario + Ahorro + Extras + Apple Pay
-  const totalIncome = incomes.salary + incomes.savingsNov + incomes.extras + (incomes.applePayIngresos || 0);
+  // Ingresos del mes: Salario + Ahorro + Extras + Bitácora recibida
+  const receivedEntriesTotal = (state.incomeEntries || [])
+    .filter((e) => e.status === 'RECEIVED')
+    .reduce((sum, e) => sum + (e.amount || 0), 0);
+  const totalIncome =
+    incomes.salary + incomes.savingsNov + incomes.extras + (incomes.applePayIngresos || 0) + receivedEntriesTotal;
 
   // Gastos Fijos Activos (multiplica x2 si es quincenal), desglosando Débito vs Crédito
   const activeFixedList = fixedExpenses.filter((f) => f.isActive);
@@ -266,9 +271,11 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
     statusBadgeText = `EN NEGATIVO: Déficit de -${formatCop(Math.abs(netFreeMoney))}`;
   }
 
-  // Gastos sueltos del bolsillo: el tope real nunca supera el dinero libre del mes
+  // Gastos sueltos del bolsillo (excluye reembolsables): el tope real nunca supera el dinero libre del mes
   const realPocketCap = Math.min(targetMonthlyBuffer, Math.max(0, netFreeMoney));
-  const pocketSpent = pocketExpenses.reduce((acc, p) => acc + p.amount, 0);
+  const pocketSpent = pocketExpenses
+    .filter((p) => !p.isReimbursable)
+    .reduce((acc, p) => acc + p.amount, 0);
   const pocketAvailable = Math.max(0, realPocketCap - pocketSpent);
 
   return {
@@ -413,6 +420,7 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
 export function generatePayoffSchedule(state: FinancialState): {
   rows: MonthPayoffRow[];
   cellMonthsToZero: number;
+  minPayMonthsToZero: number;
   nuMonthsToZero: number;
 } {
   const { incomes, fixedExpenses, debts, targetMonthlyBuffer } = state;
@@ -420,6 +428,7 @@ export function generatePayoffSchedule(state: FinancialState): {
   const cards = getConsolidatedCards(state);
 
   let otherDebtsBalance = activeDebts.reduce((sum, d) => sum + (d.remainingBalance || 0), 0);
+  let minOnlyBalance = otherDebtsBalance;
   let cardBalance = cards.reduce((sum, c) => sum + (c.totalDebt || 0), 0);
 
   const monthlyDebtQuota = activeDebts.reduce(
@@ -434,9 +443,18 @@ export function generatePayoffSchedule(state: FinancialState): {
   const current = calculateCurrentMonth(state);
   const radar = calculateNextMonthRadar(state);
   const recurringMonthlySurplus = Math.max(0, radar.surplusForCellExtra);
-  const rateMv = (debts?.cellRateMv || 0) / 100;
+
+  // Tasa promedio ponderada de las deudas activas
+  const weightedRateMv =
+    otherDebtsBalance > 0
+      ? activeDebts.reduce(
+          (sum, d) => sum + (d.remainingBalance || 0) * ((d.interestRateMv ?? debts?.cellRateMv ?? 0) / 100),
+          0
+        ) / otherDebtsBalance
+      : (debts?.cellRateMv || 0) / 100;
 
   let cellMonthsToZero = otherDebtsBalance <= 0 ? 0 : -1;
+  let minPayMonthsToZero = minOnlyBalance <= 0 ? 0 : -1;
   let nuMonthsToZero = cardBalance <= 0 ? 0 : -1;
   const rows: MonthPayoffRow[] = [];
 
@@ -462,15 +480,22 @@ export function generatePayoffSchedule(state: FinancialState): {
     const effectiveCardPay = cardBalance > 0 ? Math.min(cardBalance, Math.max(scheduledCardPay, 1)) : 0;
     const extraToDebt = i === 0 ? firstMonthExtra + Math.max(0, current.marginVsBuffer) : recurringMonthlySurplus;
 
-    const interest = otherDebtsBalance > 0 ? otherDebtsBalance * rateMv : 0;
+    const interest = otherDebtsBalance > 0 ? otherDebtsBalance * weightedRateMv : 0;
     const rawDebtPayment = otherDebtsBalance > 0 ? monthlyDebtQuota + extraToDebt : 0;
     const principalPaid = Math.max(0, rawDebtPayment - interest);
     otherDebtsBalance = Math.max(0, otherDebtsBalance - principalPaid);
+
+    const minInterest = minOnlyBalance > 0 ? minOnlyBalance * weightedRateMv : 0;
+    const minPrincipal = Math.max(0, monthlyDebtQuota - minInterest);
+    minOnlyBalance = Math.max(0, minOnlyBalance - minPrincipal);
 
     cardBalance = Math.max(0, cardBalance - effectiveCardPay);
 
     if (otherDebtsBalance === 0 && cellMonthsToZero === -1) {
       cellMonthsToZero = i + 1;
+    }
+    if (minOnlyBalance === 0 && minPayMonthsToZero === -1) {
+      minPayMonthsToZero = i + 1;
     }
     if (cardBalance === 0 && nuMonthsToZero === -1) {
       nuMonthsToZero = i + 1;
@@ -494,12 +519,13 @@ export function generatePayoffSchedule(state: FinancialState): {
       });
     }
 
-    if (otherDebtsBalance === 0 && cardBalance === 0 && i >= 4) break;
+    if (otherDebtsBalance === 0 && cardBalance === 0 && minOnlyBalance === 0 && i >= 4) break;
   }
 
   return {
     rows,
     cellMonthsToZero: cellMonthsToZero === -1 ? 36 : cellMonthsToZero,
+    minPayMonthsToZero: minPayMonthsToZero === -1 ? 36 : minPayMonthsToZero,
     nuMonthsToZero: nuMonthsToZero === -1 ? 36 : nuMonthsToZero,
   };
 }

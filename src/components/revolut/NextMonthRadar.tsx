@@ -254,7 +254,11 @@ export function NextMonthRadar() {
             {formatCop(radar.fixedExpenses + radar.cuotasAndDebts)}
           </p>
           <p className="text-[10px] text-[var(--text-tertiary)]">
-            Débito {formatCop(radar.cashFixedExpenses)} + Cuotas
+            Débito {formatCop(radar.cashFixedExpenses)}
+            {includeCreditInFuture && radar.creditFixedExpenses > 0
+              ? ` + Prov. ${formatCop(radar.creditFixedExpenses)}`
+              : ''}
+            {' + Cuotas'}
           </p>
         </div>
 

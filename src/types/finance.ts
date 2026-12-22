@@ -35,6 +35,26 @@ export interface PocketExpense {
   amount: number;
   date: string;
   source?: 'MANUAL' | 'APPLE_PAY' | 'EXTRACTO';
+  cardName?: string;
+  isReimbursable?: boolean;
+}
+
+export type IncomeCategory = 'SALARY' | 'OVERTIME' | 'REIMBURSEMENT' | 'YIELD' | 'OTHER';
+
+export interface IncomeEntry {
+  id: string;
+  description: string;
+  amount: number;
+  date: string;
+  category: IncomeCategory;
+  status: 'RECEIVED' | 'PENDING';
+}
+
+export interface MerchantRule {
+  id: string;
+  keyword: string;
+  targetType: 'FIXED' | 'POCKET';
+  fixedExpenseId?: string;
 }
 
 export interface CreditPurchase {
@@ -125,6 +145,7 @@ export interface CustomDebtItem {
   frequency?: PaymentFrequency;
   remainingBalance: number;
   extraPaymentThisMonth: number;
+  interestRateMv?: number;
   isPriority?: boolean;
   isActive: boolean;
 }
@@ -139,6 +160,8 @@ export interface FinancialState {
   provisionCreditFixedInFuture?: boolean;
   targetMonthlyBuffer: number; // Meta fija de $800.000 libres (Bolsillo Intocable)
   incomes: IncomesData;
+  incomeEntries?: IncomeEntry[];
+  merchantRules?: MerchantRule[];
   fixedExpenses: FixedExpense[];
   pocketExpenses: PocketExpense[]; // Gastos diarios sueltos
   specialExpenseNovMode: 1 | 3; // Gasto de $350k a 1 cuota o a 3 cuotas

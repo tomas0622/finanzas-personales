@@ -274,9 +274,9 @@ export function FinanceEditorSheet({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
-                        <span className="text-[10px] text-[var(--text-tertiary)] block mb-0.5">Cuota mes</span>
+                        <span className="text-[10px] text-[var(--text-tertiary)] block mb-0.5">Cuota</span>
                         <input
                           type="number"
                           inputMode="numeric"
@@ -317,7 +317,26 @@ export function FinanceEditorSheet({
                           className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-mono tabular-nums"
                         />
                       </div>
+                      <div>
+                        <span className="text-[10px] text-[var(--text-tertiary)] block mb-0.5">Tasa % M.V.</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={debt.interestRateMv ?? 0}
+                          onChange={(e) =>
+                            updateCustomDebt(debt.id, {
+                              interestRateMv: Math.max(0, parseFloat(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-mono tabular-nums"
+                        />
+                      </div>
                     </div>
+                    {debt.monthlyQuota > 0 && debt.remainingBalance === 0 && (
+                      <p className="text-[10px] text-[var(--accent-amber)]">
+                        Saldo pendiente en $0: si aún debes capital, ingrésalo arriba para proyectar liquidación real.
+                      </p>
+                    )}
                   </div>
                 ))
               )}

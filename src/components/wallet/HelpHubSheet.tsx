@@ -21,6 +21,8 @@ import {
   ChevronRight,
   Share,
   Fingerprint,
+  Sun,
+  Moon,
 } from 'lucide-react';
 
 interface HelpHubSheetProps {
@@ -38,7 +40,7 @@ export function HelpHubSheet({
   onOpenIPhoneShortcuts,
   onOpenJsonGuide,
 }: HelpHubSheetProps) {
-  const { syncToken, syncStatus, lastSyncedAt, setSyncToken, pullFromCloud, exportJson } = useFinance();
+  const { state, toggleTheme, syncToken, syncStatus, lastSyncedAt, setSyncToken, pullFromCloud, exportJson } = useFinance();
   const [tokenInput, setTokenInput] = useState(syncToken);
   const [bioSupported, setBioSupported] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(false);
@@ -112,10 +114,28 @@ export function HelpHubSheet({
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Centro de Ayuda y Sincronización"
-      subtitle="Conecta tu nube privada, configura Apple Pay y accede a todas las guías"
+      title="Ajustes, Guías y Sincronización"
+      subtitle="Tema visual, nube privada, biometría, Apple Pay y guías"
     >
       <div className="space-y-4">
+        {/* Tema Visual Claro / Oscuro */}
+        <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs font-semibold text-[var(--text-primary)]">
+            {state.theme === 'dark' ? (
+              <Moon className="w-4 h-4 text-[var(--accent-blue)]" />
+            ) : (
+              <Sun className="w-4 h-4 text-[#F59E0B]" />
+            )}
+            <span>Apariencia ({state.theme === 'dark' ? 'Modo Oscuro' : 'Modo Claro'})</span>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="min-h-[34px] px-3.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-semibold text-[var(--text-primary)]"
+          >
+            Cambiar a {state.theme === 'dark' ? 'Claro' : 'Oscuro'}
+          </button>
+        </div>
         {/* Bloque de Sincronización en la Nube */}
         <form
           onSubmit={handleSaveToken}
