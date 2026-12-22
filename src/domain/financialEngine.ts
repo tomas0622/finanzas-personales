@@ -121,6 +121,9 @@ export interface MonthPayoffRow {
   nuEndingBalance: number;
   isCellPaidOff: boolean;
   isNuPaidOff: boolean;
+  targetEndingBalance?: number;
+  targetPayment?: number;
+  isTargetPaidOff?: boolean;
 }
 
 export interface SimulationResult {
@@ -417,19 +420,81 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
 /**
  * 3. Tablero Multi-Mes y Simulador Dinámico de Liquidación de Deudas a $0
  */
-export function generatePayoffSchedule(state: FinancialState): {
+export interface PayoffScheduleResult {
   rows: MonthPayoffRow[];
   cellMonthsToZero: number;
   minPayMonthsToZero: number;
   nuMonthsToZero: number;
-} {
+  targetId: string;
+  targetName: string;
+  targetInitialBalance: number;
+  targetRateMv: number;
+  targetMonthsToZero: number;
+  targetMinOnlyMonthsToZero: number;
+  targetInterestSaved: number;
+  targetPayoffMonthName: string;
+  cardsPayoffMonthName: string;
+}
+
+export function generatePayoffSchedule(
+  state: FinancialState,
+  options?: { targetDebtId?: string }
+): PayoffScheduleResult {
   const { incomes, fixedExpenses, debts, targetMonthlyBuffer } = state;
   const activeDebts = getConsolidatedDebts(state).filter((d) => d.isActive);
   const cards = getConsolidatedCards(state);
 
-  let otherDebtsBalance = activeDebts.reduce((sum, d) => sum + (d.remainingBalance || 0), 0);
-  let minOnlyBalance = otherDebtsBalance;
-  let cardBalance = cards.reduce((sum, c) => sum + (c.totalDebt || 0), 0);
+  const debtBalances: Record<string, number> = {};
+  const debtMinBalances: Record<string, number> = {};
+  activeDebts.forEach((d) => {
+    debtBalances[d.id] = Math.max(0, d.remainingBalance || 0);
+    debtMinBalances[d.id] = Math.max(0, d.remainingBalance || 0);
+  });
+
+  const cardBalances: Record<string, number> = {};
+  const cardMinBalances: Record<string, number> = {};
+  cards.forEach((c) => {
+    cardBalances[c.id] = Math.max(0, c.totalDebt || 0);
+    cardMinBalances[c.id] = Math.max(0, c.totalDebt || 0);
+  });
+
+  const debtsWithBalance = activeDebts.filter((d) => (d.remainingBalance || 0) > 0);
+  const cardsWithBalance = cards.filter((c) => (c.totalDebt || 0) > 0);
+
+  const requestedTarget = options?.targetDebtId || 'AUTO_AVALANCHE';
+
+  // Determinar qué deuda puntual se prioriza según la selección del usuario o estrategia
+  type TargetItem = { kind: 'DEBT' | 'CARD'; id: string; name: string; initialBalance: number; rateMv: number; monthlyQuota: number };
+  const allTargets: TargetItem[] = [
+    ...debtsWithBalance.map((d) => ({
+      kind: 'DEBT' as const,
+      id: d.id,
+      name: d.name,
+      initialBalance: d.remainingBalance || 0,
+      rateMv: d.interestRateMv ?? debts?.cellRateMv ?? 0,
+      monthlyQuota: getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency),
+    })),
+    ...cardsWithBalance.map((c) => ({
+      kind: 'CARD' as const,
+      id: `card:${c.id}`,
+      name: c.alias || c.bankName,
+      initialBalance: c.totalDebt || 0,
+      rateMv: 2.1,
+      monthlyQuota: c.minimumPayment || 0,
+    })),
+  ];
+
+  let selectedTarget: TargetItem | undefined = allTargets.find((t) => t.id === requestedTarget);
+  if (!selectedTarget && allTargets.length > 0) {
+    if (requestedTarget === 'AUTO_SNOWBALL') {
+      selectedTarget = [...allTargets].sort((a, b) => a.initialBalance - b.initialBalance)[0];
+    } else {
+      // AUTO_AVALANCHE: prioriza mayor tasa M.V., luego mayor saldo
+      selectedTarget = [...allTargets].sort((a, b) => b.rateMv - a.rateMv || b.initialBalance - a.initialBalance)[0];
+    }
+  }
+
+  let minOnlyBalance = activeDebts.reduce((sum, d) => sum + (d.remainingBalance || 0), 0);
 
   const monthlyDebtQuota = activeDebts.reduce(
     (sum, d) => sum + getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency),
@@ -444,18 +509,27 @@ export function generatePayoffSchedule(state: FinancialState): {
   const radar = calculateNextMonthRadar(state);
   const recurringMonthlySurplus = Math.max(0, radar.surplusForCellExtra);
 
-  // Tasa promedio ponderada de las deudas activas
+  const totalOtherStart = activeDebts.reduce((sum, d) => sum + (d.remainingBalance || 0), 0);
   const weightedRateMv =
-    otherDebtsBalance > 0
+    totalOtherStart > 0
       ? activeDebts.reduce(
           (sum, d) => sum + (d.remainingBalance || 0) * ((d.interestRateMv ?? debts?.cellRateMv ?? 0) / 100),
           0
-        ) / otherDebtsBalance
+        ) / totalOtherStart
       : (debts?.cellRateMv || 0) / 100;
 
-  let cellMonthsToZero = otherDebtsBalance <= 0 ? 0 : -1;
+  const totalCardsStart = cards.reduce((sum, c) => sum + (c.totalDebt || 0), 0);
+
+  let cellMonthsToZero = totalOtherStart <= 0 ? 0 : -1;
   let minPayMonthsToZero = minOnlyBalance <= 0 ? 0 : -1;
-  let nuMonthsToZero = cardBalance <= 0 ? 0 : -1;
+  let nuMonthsToZero = totalCardsStart <= 0 ? 0 : -1;
+  let targetMonthsToZero = !selectedTarget || selectedTarget.initialBalance <= 0 ? 0 : -1;
+  let targetMinOnlyMonthsToZero = !selectedTarget || selectedTarget.initialBalance <= 0 ? 0 : -1;
+  let targetAccelInterest = 0;
+  let targetMinInterest = 0;
+  let targetPayoffMonthName = 'Liquidada';
+  let cardsPayoffMonthName = totalCardsStart <= 0 ? 'Sin saldo' : '36+ meses';
+
   const rows: MonthPayoffRow[] = [];
 
   for (let i = 0; i < 36; i++) {
@@ -470,26 +544,116 @@ export function generatePayoffSchedule(state: FinancialState): {
         ? radar.totalIncome
         : incomes.salary + (incomes.applePayIngresos || 0);
 
-    const scheduledCardPay =
-      i === 0
-        ? current.nuPayment
-        : cards.length > 0
-        ? cards.reduce((s, c) => s + (c.statements?.[i]?.minimumPayment ?? c.minimumPayment ?? 0), 0)
-        : 0;
+    let extraPool = i === 0 ? firstMonthExtra + Math.max(0, current.marginVsBuffer) : recurringMonthlySurplus;
 
-    const effectiveCardPay = cardBalance > 0 ? Math.min(cardBalance, Math.max(scheduledCardPay, 1)) : 0;
-    const extraToDebt = i === 0 ? firstMonthExtra + Math.max(0, current.marginVsBuffer) : recurringMonthlySurplus;
+    // 1. Pagar cuotas obligatorias e intereses de deudas estructurales
+    let totalDebtPaymentThisMonth = 0;
+    let targetPaymentThisMonth = 0;
 
-    const interest = otherDebtsBalance > 0 ? otherDebtsBalance * weightedRateMv : 0;
-    const rawDebtPayment = otherDebtsBalance > 0 ? monthlyDebtQuota + extraToDebt : 0;
-    const principalPaid = Math.max(0, rawDebtPayment - interest);
-    otherDebtsBalance = Math.max(0, otherDebtsBalance - principalPaid);
+    for (const d of activeDebts) {
+      const bal = debtBalances[d.id] || 0;
+      if (bal <= 0) continue;
+      const rate = (d.interestRateMv ?? debts?.cellRateMv ?? 0) / 100;
+      const interest = bal * rate;
+      const quota = getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency);
+      const actualPay = Math.min(bal + interest, quota);
+      debtBalances[d.id] = Math.max(0, bal + interest - actualPay);
+      totalDebtPaymentThisMonth += actualPay;
+      if (selectedTarget?.kind === 'DEBT' && selectedTarget.id === d.id) {
+        targetAccelInterest += interest;
+        targetPaymentThisMonth += actualPay;
+      }
+    }
 
+    // 2. Pagar mínimos de tarjetas
+    let totalCardPaymentThisMonth = 0;
+    for (const c of cards) {
+      const bal = cardBalances[c.id] || 0;
+      if (bal <= 0) continue;
+      const sched =
+        i === 0
+          ? current.nuPayment / Math.max(1, cards.length)
+          : c.statements?.[i]?.minimumPayment ?? c.minimumPayment ?? 0;
+      const actualPay = Math.min(bal, Math.max(sched, 1));
+      cardBalances[c.id] = Math.max(0, bal - actualPay);
+      totalCardPaymentThisMonth += actualPay;
+      if (selectedTarget?.kind === 'CARD' && selectedTarget.id === `card:${c.id}`) {
+        targetAccelInterest += bal * 0.021;
+        targetPaymentThisMonth += actualPay;
+      }
+    }
+
+    // 3. Aplicar abono extra primero a la deuda objetivo elegida, y el remanente en cascada
+    const priorityOrder: TargetItem[] = selectedTarget
+      ? [selectedTarget, ...allTargets.filter((t) => t.id !== selectedTarget?.id)]
+      : allTargets;
+
+    for (const t of priorityOrder) {
+      if (extraPool <= 0) break;
+      if (t.kind === 'DEBT') {
+        const bal = debtBalances[t.id] || 0;
+        if (bal <= 0) continue;
+        const pay = Math.min(bal, extraPool);
+        debtBalances[t.id] = Math.max(0, bal - pay);
+        extraPool -= pay;
+        totalDebtPaymentThisMonth += pay;
+        if (selectedTarget?.id === t.id) {
+          targetPaymentThisMonth += pay;
+        }
+      } else {
+        const rawCardId = t.id.replace(/^card:/, '');
+        const bal = cardBalances[rawCardId] || 0;
+        if (bal <= 0) continue;
+        const pay = Math.min(bal, extraPool);
+        cardBalances[rawCardId] = Math.max(0, bal - pay);
+        extraPool -= pay;
+        totalCardPaymentThisMonth += pay;
+        if (selectedTarget?.id === t.id) {
+          targetPaymentThisMonth += pay;
+        }
+      }
+    }
+
+    // 4. Simular escenario solo-mínimos para comparar intereses ahorrados
     const minInterest = minOnlyBalance > 0 ? minOnlyBalance * weightedRateMv : 0;
     const minPrincipal = Math.max(0, monthlyDebtQuota - minInterest);
     minOnlyBalance = Math.max(0, minOnlyBalance - minPrincipal);
 
-    cardBalance = Math.max(0, cardBalance - effectiveCardPay);
+    if (selectedTarget) {
+      if (selectedTarget.kind === 'DEBT') {
+        const minBal = debtMinBalances[selectedTarget.id] || 0;
+        if (minBal > 0) {
+          const r = (selectedTarget.rateMv || 0) / 100;
+          const intr = minBal * r;
+          targetMinInterest += intr;
+          const p = Math.min(minBal + intr, Math.max(selectedTarget.monthlyQuota, 1));
+          debtMinBalances[selectedTarget.id] = Math.max(0, minBal + intr - p);
+          if (debtMinBalances[selectedTarget.id] === 0 && targetMinOnlyMonthsToZero === -1) {
+            targetMinOnlyMonthsToZero = i + 1;
+          }
+        }
+      } else {
+        const rawCardId = selectedTarget.id.replace(/^card:/, '');
+        const minBal = cardMinBalances[rawCardId] || 0;
+        if (minBal > 0) {
+          const intr = minBal * 0.021;
+          targetMinInterest += intr;
+          const p = Math.min(minBal, Math.max(selectedTarget.monthlyQuota, 1));
+          cardMinBalances[rawCardId] = Math.max(0, minBal - p);
+          if (cardMinBalances[rawCardId] === 0 && targetMinOnlyMonthsToZero === -1) {
+            targetMinOnlyMonthsToZero = i + 1;
+          }
+        }
+      }
+    }
+
+    const otherDebtsBalance = Object.values(debtBalances).reduce((s, v) => s + v, 0);
+    const cardBalance = Object.values(cardBalances).reduce((s, v) => s + v, 0);
+    const targetEndingBal = selectedTarget
+      ? selectedTarget.kind === 'DEBT'
+        ? debtBalances[selectedTarget.id] || 0
+        : cardBalances[selectedTarget.id.replace(/^card:/, '')] || 0
+      : otherDebtsBalance;
 
     if (otherDebtsBalance === 0 && cellMonthsToZero === -1) {
       cellMonthsToZero = i + 1;
@@ -499,6 +663,11 @@ export function generatePayoffSchedule(state: FinancialState): {
     }
     if (cardBalance === 0 && nuMonthsToZero === -1) {
       nuMonthsToZero = i + 1;
+      cardsPayoffMonthName = monthName;
+    }
+    if (targetEndingBal === 0 && targetMonthsToZero === -1) {
+      targetMonthsToZero = i + 1;
+      targetPayoffMonthName = monthName;
     }
 
     if (i < 5) {
@@ -506,8 +675,8 @@ export function generatePayoffSchedule(state: FinancialState): {
         monthName,
         income: monthIncome,
         fixedExpenses: fixedAmt,
-        nuPayment: Math.round(effectiveCardPay),
-        cellPayment: Math.round(rawDebtPayment),
+        nuPayment: Math.round(totalCardPaymentThisMonth),
+        cellPayment: Math.round(totalDebtPaymentThisMonth),
         uniPayment: 0,
         motoPayment: 0,
         specialEvents: i === 0 ? current.specialExpensesTotal : i === 1 ? radar.specialEvents : 0,
@@ -516,6 +685,9 @@ export function generatePayoffSchedule(state: FinancialState): {
         nuEndingBalance: Math.round(cardBalance),
         isCellPaidOff: otherDebtsBalance === 0,
         isNuPaidOff: cardBalance === 0,
+        targetEndingBalance: Math.round(targetEndingBal),
+        targetPayment: Math.round(targetPaymentThisMonth),
+        isTargetPaidOff: targetEndingBal === 0,
       });
     }
 
@@ -527,6 +699,15 @@ export function generatePayoffSchedule(state: FinancialState): {
     cellMonthsToZero: cellMonthsToZero === -1 ? 36 : cellMonthsToZero,
     minPayMonthsToZero: minPayMonthsToZero === -1 ? 36 : minPayMonthsToZero,
     nuMonthsToZero: nuMonthsToZero === -1 ? 36 : nuMonthsToZero,
+    targetId: selectedTarget?.id || 'AUTO_AVALANCHE',
+    targetName: selectedTarget?.name || 'Deudas activas',
+    targetInitialBalance: Math.round(selectedTarget?.initialBalance || totalOtherStart),
+    targetRateMv: selectedTarget?.rateMv ?? 0,
+    targetMonthsToZero: targetMonthsToZero === -1 ? 36 : targetMonthsToZero,
+    targetMinOnlyMonthsToZero: targetMinOnlyMonthsToZero === -1 ? 36 : targetMinOnlyMonthsToZero,
+    targetInterestSaved: Math.max(0, Math.round(targetMinInterest - targetAccelInterest)),
+    targetPayoffMonthName,
+    cardsPayoffMonthName,
   };
 }
 

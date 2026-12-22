@@ -189,4 +189,52 @@ describe('Auditor y Motor Financiero', () => {
     expect(curr.netFreeMoney).toBe(300000);
     expect(curr.pocketAvailable).toBe(300000);
   });
+
+  it('Permite elegir una deuda puntual en generatePayoffSchedule y calcula su liquidación sin textos quemados', () => {
+    const multiDebtState = {
+      ...INITIAL_FINANCIAL_STATE,
+      isDemoSeed: false,
+      targetMonthlyBuffer: 800000,
+      incomes: { salary: 4000000, savingsNov: 0, primaDic: 0, extras: 0 },
+      fixedExpenses: [
+        { id: 'f1', name: 'Casa', amount: 1000000, isActive: true, isPaid: false, paymentMethod: 'CASH' as const },
+      ],
+      customDebts: [
+        {
+          id: 'debt-a',
+          name: 'Deuda A (Tasa alta)',
+          remainingBalance: 1500000,
+          monthlyQuota: 200000,
+          interestRateMv: 2.0,
+          extraPaymentThisMonth: 0,
+          isActive: true,
+        },
+        {
+          id: 'debt-b',
+          name: 'Deuda B (Saldo menor)',
+          remainingBalance: 900000,
+          monthlyQuota: 150000,
+          interestRateMv: 0.5,
+          extraPaymentThisMonth: 0,
+          isActive: true,
+        },
+      ],
+      cards: [],
+      nuStatements: [],
+      pocketExpenses: [],
+    };
+
+    const avalanche = generatePayoffSchedule(multiDebtState, { targetDebtId: 'AUTO_AVALANCHE' });
+    expect(avalanche.targetId).toBe('debt-a');
+    expect(avalanche.targetName).toBe('Deuda A (Tasa alta)');
+
+    const snowball = generatePayoffSchedule(multiDebtState, { targetDebtId: 'AUTO_SNOWBALL' });
+    expect(snowball.targetId).toBe('debt-b');
+    expect(snowball.targetName).toBe('Deuda B (Saldo menor)');
+
+    const specific = generatePayoffSchedule(multiDebtState, { targetDebtId: 'debt-b' });
+    expect(specific.targetId).toBe('debt-b');
+    expect(specific.targetMonthsToZero).toBeLessThanOrEqual(2);
+    expect(specific.rows[0].targetEndingBalance).toBe(0);
+  });
 });

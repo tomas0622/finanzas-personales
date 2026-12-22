@@ -1,80 +1,139 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { generatePayoffSchedule, formatCop } from '@/domain/financialEngine';
-import { TrendingDown, CheckCircle2, Flame } from 'lucide-react';
+import {
+  generatePayoffSchedule,
+  getConsolidatedCards,
+  getConsolidatedDebts,
+  formatCop,
+} from '@/domain/financialEngine';
+import { TrendingDown, CheckCircle2, Flame, Target } from 'lucide-react';
 
 export function DebtLiquidationTable() {
   const { state } = useFinance();
-  const schedule = generatePayoffSchedule(state);
+  const activeDebts = getConsolidatedDebts(state).filter(
+    (d) => d.isActive && (d.remainingBalance || 0) > 0
+  );
+  const cardsWithDebt = getConsolidatedCards(state).filter((c) => (c.totalDebt || 0) > 0);
 
-  // Puntos para curva SVG de extinción de deuda del celular
-  const initialCell = Math.max(state.debts.cellCurrentBalance || 2000000, 1);
+  const [targetDebtId, setTargetDebtId] = useState<string>('AUTO_AVALANCHE');
+  const schedule = generatePayoffSchedule(state, { targetDebtId });
+
+  const initialTarget = Math.max(schedule.targetInitialBalance, 1);
   const svgWidth = 500;
   const svgHeight = 90;
-  const points = schedule.rows.map((r, i) => {
-    const x = (i / (schedule.rows.length - 1)) * (svgWidth - 40) + 20;
-    const y = svgHeight - (r.cellEndingBalance / initialCell) * (svgHeight - 30) - 15;
-    return `${x},${y}`;
-  }).join(' ');
+  const rowCount = Math.max(schedule.rows.length, 1);
+  const points = schedule.rows
+    .map((r, i) => {
+      const x = rowCount > 1 ? (i / (rowCount - 1)) * (svgWidth - 40) + 20 : svgWidth / 2;
+      const bal = r.targetEndingBalance ?? r.cellEndingBalance;
+      const y = svgHeight - (bal / initialTarget) * (svgHeight - 30) - 15;
+      return `${x},${y}`;
+    })
+    .join(' ');
+
+  const monthsSaved = Math.max(0, schedule.targetMinOnlyMonthsToZero - schedule.targetMonthsToZero);
+  const bufferLabel = formatCop(state.targetMonthlyBuffer || 0);
 
   return (
-    <section className="py-12 border-b border-[var(--border-primary)] bg-[var(--surface-base)]">
-      <div className="max-w-[1200px] mx-auto px-6 space-y-8">
-        
-        {/* Cabecera */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
+    <section className="py-6 sm:py-10 bg-[var(--surface-base)]">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6">
+        {/* Cabecera + Selector de Deuda Objetivo */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs uppercase font-mono tracking-wider text-[var(--text-secondary)] font-medium">
-                Plan para liquidar deudas
+                Plan sugerido de liquidación
               </span>
               <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/40 font-medium flex items-center gap-1">
-                <Flame className="w-3 h-3" /> Abonos acelerados
+                <Flame className="w-3 h-3" /> Cascada con excedente
               </span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
               Calendario proyectado a deuda $0
             </h2>
-            <p className="text-sm text-[var(--text-secondary)] max-w-2xl mt-1 leading-relaxed">
-              Proyección de tus compromisos mes a mes con el abono de $800.000 en Noviembre y el excedente de prima en Diciembre para liquidar el celular.
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] max-w-2xl leading-relaxed">
+              Escoge qué deuda puntual quieres atacar primero con tu excedente mensual (protegiendo tu bolsillo de {bufferLabel}), o usa una estrategia automática.
             </p>
           </div>
 
-          {/* Badges de Metas */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[20px] px-4 py-2.5 shadow-sm">
-              <div className="text-[10px] uppercase font-mono tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#00A87E]" />
-                Celular Liquidado en:
-              </div>
-              <div className="text-sm font-mono font-bold text-[var(--text-primary)] mt-0.5">
-                {schedule.cellMonthsToZero} Meses <span className="text-xs text-[#00A87E] font-normal">(Ene-Feb 2027)</span>
-              </div>
-            </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <label className="flex items-center gap-2 px-3.5 min-h-[42px] rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs">
+              <Target className="w-3.5 h-3.5 text-[var(--accent-blue)] shrink-0" />
+              <span className="text-[var(--text-secondary)] whitespace-nowrap">Priorizar:</span>
+              <select
+                value={targetDebtId}
+                onChange={(e) => setTargetDebtId(e.target.value)}
+                className="bg-transparent font-semibold text-[var(--text-primary)] focus:outline-none min-w-[160px]"
+              >
+                <option value="AUTO_AVALANCHE">Avalancha (Mayor tasa primero)</option>
+                <option value="AUTO_SNOWBALL">Bola de nieve (Menor saldo primero)</option>
+                {activeDebts.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({formatCop(d.remainingBalance)})
+                  </option>
+                ))}
+                {cardsWithDebt.map((c) => (
+                  <option key={`card:${c.id}`} value={`card:${c.id}`}>
+                    Tarjeta {c.alias || c.bankName} ({formatCop(c.totalDebt)})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
 
-            <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[20px] px-4 py-2.5 shadow-sm">
-              <div className="text-[10px] uppercase font-mono tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[var(--accent-blue)]" />
-                Nu Amortizado en:
-              </div>
-              <div className="text-sm font-mono font-bold text-[var(--text-primary)] mt-0.5">
-                {schedule.nuMonthsToZero} Meses <span className="text-xs text-[var(--accent-blue)] font-normal">(Mayo 2027)</span>
-              </div>
+        {/* Badges dinámicos de metas */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[20px] px-4 py-3 shadow-sm">
+            <div className="text-[10px] uppercase font-mono tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#00A87E]" />
+              Objetivo ({schedule.targetName}) liquidado en:
+            </div>
+            <div className="text-sm font-mono font-bold text-[var(--text-primary)] mt-0.5">
+              {schedule.targetInitialBalance <= 0
+                ? 'Sin saldo pendiente'
+                : `${schedule.targetMonthsToZero} ${schedule.targetMonthsToZero === 1 ? 'Mes' : 'Meses'}`}{' '}
+              {schedule.targetInitialBalance > 0 && (
+                <span className="text-xs text-[#00A87E] font-normal">
+                  ({schedule.targetPayoffMonthName})
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[20px] px-4 py-3 shadow-sm">
+            <div className="text-[10px] uppercase font-mono tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[var(--accent-blue)]" />
+              Tarjetas amortizadas en:
+            </div>
+            <div className="text-sm font-mono font-bold text-[var(--text-primary)] mt-0.5">
+              {cardsWithDebt.length === 0
+                ? 'Sin saldo en tarjetas'
+                : `${schedule.nuMonthsToZero} ${schedule.nuMonthsToZero === 1 ? 'Mes' : 'Meses'}`}{' '}
+              {cardsWithDebt.length > 0 && (
+                <span className="text-xs text-[var(--accent-blue)] font-normal">
+                  ({schedule.cardsPayoffMonthName})
+                </span>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Mini Curva Visual de Desendeudamiento Celular */}
-        <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] p-6 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="space-y-1">
+        {/* Curva dinámica de desendeudamiento de la deuda seleccionada */}
+        <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] p-5 sm:p-6 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="space-y-1.5">
             <h4 className="text-xs uppercase font-mono tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
               <TrendingDown className="w-4 h-4 text-[#00A87E]" />
-              Curva de Liquidación de Deuda Celular ({formatCop(state.debts.cellCurrentBalance)} al {state.debts.cellRateMv}% M.V.)
+              Curva de Liquidación: {schedule.targetName} ({formatCop(schedule.targetInitialBalance)} al {schedule.targetRateMv}% M.V.)
             </h4>
-            <p className="text-xs text-[var(--text-secondary)] max-w-md">
-              Abonando los $800k en Noviembre y ~$1.28M con la Prima de Diciembre, el capital baja de $3M a $0 en solo 3 meses, ahorrando más de $350.000 en intereses.
+            <p className="text-xs text-[var(--text-secondary)] max-w-md leading-relaxed">
+              {schedule.targetInitialBalance <= 0
+                ? 'No tienes saldo pendiente en la deuda seleccionada.'
+                : monthsSaved > 0 || schedule.targetInterestSaved > 0
+                ? `Dirigiendo tu excedente a ${schedule.targetName}, bajas el saldo a $0 en ${schedule.targetMonthsToZero} ${schedule.targetMonthsToZero === 1 ? 'mes' : 'meses'} (ahorras ${monthsSaved} ${monthsSaved === 1 ? 'mes' : 'meses'} y ~${formatCop(schedule.targetInterestSaved)} en intereses frente a pagar solo la cuota).`
+                : `Con tus cuotas y flujo actual, ${schedule.targetName} se amortiza en ${schedule.targetMonthsToZero} ${schedule.targetMonthsToZero === 1 ? 'mes' : 'meses'}.`}
             </p>
           </div>
 
@@ -89,8 +148,9 @@ export function DebtLiquidationTable() {
                 points={points}
               />
               {schedule.rows.map((r, i) => {
-                const x = (i / (schedule.rows.length - 1)) * (svgWidth - 40) + 20;
-                const y = svgHeight - (r.cellEndingBalance / initialCell) * (svgHeight - 30) - 15;
+                const x = rowCount > 1 ? (i / (rowCount - 1)) * (svgWidth - 40) + 20 : svgWidth / 2;
+                const bal = r.targetEndingBalance ?? r.cellEndingBalance;
+                const y = svgHeight - (bal / initialTarget) * (svgHeight - 30) - 15;
                 return (
                   <circle
                     key={i}
@@ -103,10 +163,21 @@ export function DebtLiquidationTable() {
               })}
             </svg>
             <div className="flex justify-between text-[9px] font-mono text-[var(--text-tertiary)] px-2 pt-1">
-              <span>Nov $3.0M</span>
-              <span>Dic $2.0M</span>
-              <span>Ene $750k</span>
-              <span className="text-[#00A87E] font-bold">Feb $0</span>
+              {schedule.rows.slice(0, 4).map((r) => {
+                const bal = r.targetEndingBalance ?? r.cellEndingBalance;
+                const shortMonth = r.monthName.split(' ')[0].slice(0, 3);
+                const shortBal =
+                  bal === 0
+                    ? '$0'
+                    : bal >= 1_000_000
+                    ? `$${(bal / 1_000_000).toFixed(1)}M`
+                    : `$${Math.round(bal / 1_000)}k`;
+                return (
+                  <span key={r.monthName} className={bal === 0 ? 'text-[#00A87E] font-bold' : ''}>
+                    {shortMonth} {shortBal}
+                  </span>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -115,6 +186,8 @@ export function DebtLiquidationTable() {
         <div className="md:hidden space-y-3">
           {schedule.rows.map((row, idx) => {
             const isCurrentMonth = idx === 0;
+            const targetBal = row.targetEndingBalance ?? row.cellEndingBalance;
+            const targetPaid = row.isTargetPaidOff ?? row.isCellPaidOff;
             return (
               <div
                 key={row.monthName}
@@ -138,23 +211,23 @@ export function DebtLiquidationTable() {
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs font-mono tabular-nums pt-2 border-t border-[var(--border-primary)]">
                   <div>
-                    <span className="text-[10px] text-[var(--text-tertiary)] block">Pago Nu</span>
+                    <span className="text-[10px] text-[var(--text-tertiary)] block">Pago Tarjetas</span>
                     <span className="font-semibold text-[var(--text-primary)]">{formatCop(row.nuPayment)}</span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-[var(--text-tertiary)] block">Pago Celular</span>
-                    <span className="font-semibold text-[#00A87E]">{formatCop(row.cellPayment)}</span>
+                    <span className="text-[10px] text-[var(--text-tertiary)] block">Abono Objetivo</span>
+                    <span className="font-semibold text-[#00A87E]">{formatCop(row.targetPayment ?? row.cellPayment)}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-[var(--text-tertiary)] block">Saldo Celular</span>
+                    <span className="text-[10px] text-[var(--text-tertiary)] block">Saldo {schedule.targetName}</span>
                     <span className="font-bold text-[var(--text-primary)]">
-                      {row.isCellPaidOff ? '$0 (Pagado)' : formatCop(row.cellEndingBalance)}
+                      {targetPaid ? '$0 (Liquidado)' : formatCop(targetBal)}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-[var(--text-tertiary)] block">Saldo Nu</span>
+                    <span className="text-[10px] text-[var(--text-tertiary)] block">Saldo Tarjetas</span>
                     <span className="font-bold text-[var(--text-primary)]">
-                      {row.isNuPaidOff ? '$0 (Pagado)' : formatCop(row.nuEndingBalance)}
+                      {row.isNuPaidOff ? '$0 (Liquidado)' : formatCop(row.nuEndingBalance)}
                     </span>
                   </div>
                 </div>
@@ -172,17 +245,19 @@ export function DebtLiquidationTable() {
                   <th className="py-3.5 px-4">Mes</th>
                   <th className="py-3.5 px-4 text-right">Ingresos</th>
                   <th className="py-3.5 px-4 text-right">Fijos Activos</th>
-                  <th className="py-3.5 px-4 text-right">Pago Nu</th>
-                  <th className="py-3.5 px-4 text-right">Pago Celular (Cuota+Abono)</th>
-                  <th className="py-3.5 px-4 text-right">Eventos / Extras</th>
-                  <th className="py-3.5 px-4 text-center">Bolsillo $800k</th>
-                  <th className="py-3.5 px-4 text-right">Saldo Celular</th>
-                  <th className="py-3.5 px-4 text-right">Saldo Nu Restante</th>
+                  <th className="py-3.5 px-4 text-right">Pago Tarjetas</th>
+                  <th className="py-3.5 px-4 text-right">Pago Deudas (Cuota+Abono)</th>
+                  <th className="py-3.5 px-4 text-right">Eventos</th>
+                  <th className="py-3.5 px-4 text-center">Bolsillo ({bufferLabel})</th>
+                  <th className="py-3.5 px-4 text-right">Saldo {schedule.targetName}</th>
+                  <th className="py-3.5 px-4 text-right">Saldo Tarjetas</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-primary)]">
                 {schedule.rows.map((row, idx) => {
                   const isCurrentMonth = idx === 0;
+                  const targetBal = row.targetEndingBalance ?? row.cellEndingBalance;
+                  const targetPaid = row.isTargetPaidOff ?? row.isCellPaidOff;
 
                   return (
                     <tr
@@ -191,7 +266,6 @@ export function DebtLiquidationTable() {
                         isCurrentMonth ? 'bg-[var(--accent-blue-soft)]/20' : ''
                       }`}
                     >
-                      {/* Mes */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-[var(--text-primary)] block">
@@ -205,52 +279,44 @@ export function DebtLiquidationTable() {
                         </div>
                       </td>
 
-                      {/* Ingresos */}
                       <td className="py-3.5 px-4 text-right font-mono font-medium text-[var(--text-primary)]">
                         {formatCop(row.income)}
                       </td>
 
-                      {/* Fijos */}
                       <td className="py-3.5 px-4 text-right font-mono text-[var(--text-secondary)]">
                         {formatCop(row.fixedExpenses)}
                       </td>
 
-                      {/* Pago Nu */}
                       <td className="py-3.5 px-4 text-right font-mono font-medium text-[var(--text-primary)]">
                         {formatCop(row.nuPayment)}
                       </td>
 
-                      {/* Celular */}
                       <td className="py-3.5 px-4 text-right font-mono font-medium text-[#00A87E]">
                         {formatCop(row.cellPayment)}
                       </td>
 
-                      {/* Eventos */}
                       <td className="py-3.5 px-4 text-right font-mono text-[var(--text-secondary)]">
                         {row.specialEvents > 0 ? formatCop(row.specialEvents) : '—'}
                       </td>
 
-                      {/* Bolsillo */}
                       <td className="py-3.5 px-4 text-center font-mono">
                         <span className="px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[#00A87E] border border-[#00A87E]/30 font-medium text-[11px]">
                           {formatCop(row.pocketBuffer)}
                         </span>
                       </td>
 
-                      {/* Saldo Celular */}
                       <td className="py-3.5 px-4 text-right font-mono font-bold">
-                        {row.isCellPaidOff ? (
+                        {targetPaid ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#00A87E]/15 text-[#00A87E] border border-[#00A87E]/30 text-xs">
                             <CheckCircle2 className="w-3.5 h-3.5" /> $0 LIQUIDADO
                           </span>
                         ) : (
                           <span className="text-[var(--text-primary)]">
-                            {formatCop(row.cellEndingBalance)}
+                            {formatCop(targetBal)}
                           </span>
                         )}
                       </td>
 
-                      {/* Saldo Nu Restante */}
                       <td className="py-3.5 px-4 text-right font-mono font-bold">
                         {row.isNuPaidOff ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--accent-blue-soft)] text-[var(--accent-blue)] border border-[var(--border-accent)] text-xs">
@@ -269,7 +335,6 @@ export function DebtLiquidationTable() {
             </table>
           </div>
         </div>
-
       </div>
     </section>
   );
