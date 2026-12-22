@@ -3,14 +3,23 @@
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { calculateCurrentMonth, formatCop } from '@/domain/financialEngine';
-import { Plus, Trash2, Wallet, Coffee } from 'lucide-react';
+import { Plus, Trash2, Wallet, Coffee, Pencil, Check } from 'lucide-react';
 
 export function PocketTracker() {
-  const { state, addPocketExpense, deletePocketExpense } = useFinance();
+  const { state, addPocketExpense, deletePocketExpense, updateTargetBuffer } = useFinance();
   const current = calculateCurrentMonth(state);
 
   const [desc, setDesc] = useState('');
   const [amt, setAmt] = useState('');
+  const [isEditingGoal, setIsEditingGoal] = useState(false);
+  const [goalInput, setGoalInput] = useState(state.targetMonthlyBuffer.toString());
+
+  const handleSaveGoal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = Math.max(0, Math.round(parseFloat(goalInput) || 0));
+    updateTargetBuffer(val);
+    setIsEditingGoal(false);
+  };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,10 +44,53 @@ export function PocketTracker() {
             <Wallet className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base font-semibold text-[var(--text-primary)] tracking-tight">
-              Bolsillo personal (Meta: {formatCop(current.targetBuffer)})
-            </h3>
-            <p className="text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-base font-semibold text-[var(--text-primary)] tracking-tight">
+                Bolsillo personal (Meta: {formatCop(current.targetBuffer)})
+              </h3>
+              {!isEditingGoal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoalInput(current.targetBuffer.toString());
+                    setIsEditingGoal(true);
+                  }}
+                  className="px-2 py-0.5 rounded-full bg-[var(--surface-sunken)] hover:bg-[var(--border-primary)] border border-[var(--border-primary)] text-[11px] font-medium text-[var(--accent-blue)] inline-flex items-center gap-1 transition-colors"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>Cambiar</span>
+                </button>
+              )}
+            </div>
+
+            {isEditingGoal && (
+              <form onSubmit={handleSaveGoal} className="flex items-center gap-1.5 mt-2">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={goalInput}
+                  onChange={(e) => setGoalInput(e.target.value)}
+                  placeholder="Ej. 900000"
+                  className="w-36 min-h-[36px] px-2.5 py-1 rounded-xl bg-[var(--surface-sunken)] border border-[var(--accent-blue)] text-base sm:text-xs font-mono text-[var(--text-primary)]"
+                />
+                <button
+                  type="submit"
+                  className="min-h-[36px] px-3 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Guardar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingGoal(false)}
+                  className="min-h-[36px] px-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-secondary)]"
+                >
+                  Cancelar
+                </button>
+              </form>
+            )}
+
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               {current.netFreeMoney >= current.targetBuffer
                 ? `Cumples la meta: tienes ${formatCop(current.targetBuffer)} libres + ${formatCop(current.marginVsBuffer)} de margen extra.`
                 : current.netFreeMoney > 0
