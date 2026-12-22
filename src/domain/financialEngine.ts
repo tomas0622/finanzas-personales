@@ -123,6 +123,25 @@ export interface SimulationResult {
   impactEne: { freeMoney: number; meetsGoal: boolean };
 }
 
+export function getCurrentMonthKey(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Bogota',
+    year: 'numeric',
+    month: '2-digit',
+  }).format(new Date()); // YYYY-MM
+}
+
+export function getMonthLabelFromDate(offsetMonths = 0): string {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 15);
+  const formatted = new Intl.DateTimeFormat('es-CO', {
+    timeZone: 'America/Bogota',
+    month: 'long',
+    year: 'numeric',
+  }).format(target);
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
 export function formatCop(amount: number): string {
   const rounded = Math.round(amount);
   return '$' + new Intl.NumberFormat('es-CO', {
@@ -195,12 +214,15 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
       nuStatements.length === 0 &&
       (state.cards || []).length === 0);
 
-  // Gasto Especial Noviembre ($350.000 demo si no es inicio en blanco):
-  let specialExpensesTotal = !isEffectivelyBlank && specialExpenseNovMode === 1 ? 350000 : 0;
+  const isDemo = Boolean(state.isDemoSeed);
 
-  // Sumar cualquier gasto personalizado registrado en Noviembre
+  // Gasto Especial del mes actual: solo usa el demo de $350k si es la plantilla demo;
+  // en datos reales o importados usa únicamente customSpecialExpenses.
+  let specialExpensesTotal = isDemo && !isEffectivelyBlank && specialExpenseNovMode === 1 ? 350000 : 0;
+
+  // Sumar cualquier gasto personalizado registrado para el mes actual
   customSpecialExpenses.forEach((exp) => {
-    if (exp.startMonth === 'NOV_2026') {
+    if (exp.startMonth === 'NOV_2026' || exp.startMonth === 'CURRENT' || (state.activeMonthKey && exp.startMonth === state.activeMonthKey)) {
       if (exp.installments === 1) {
         specialExpensesTotal += exp.totalAmount;
       } else {
@@ -281,23 +303,34 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
       nuStatements.length === 0 &&
       (state.cards || []).length === 0);
 
-  // Extracto tarjetas mes siguiente y eventos especiales (cero valores fantasma en inicio en blanco)
-  const cuota350k = !isEffectivelyBlank && specialExpenseNovMode === 3 ? 121500 : 0;
-  let nuPaymentExpected = isEffectivelyBlank
-    ? (state.cards || []).reduce((sum, c) => sum + (c.minimumPayment || 0), 0) + cuota350k
-    : (nuStatements[1]?.minimumPayment ?? 0) + cuota350k;
+  const isDemo = Boolean(state.isDemoSeed);
 
-  let specialEvents = isEffectivelyBlank ? 0 : 1000000 + 298400;
+  // Extracto tarjetas mes siguiente: usa las tarjetas configuradas (statements[1] o minimumPayment), sin valores fantasma
+  const cuota350k = isDemo && !isEffectivelyBlank && specialExpenseNovMode === 3 ? 121500 : 0;
+  let nuPaymentExpected = 0;
+  if (!isEffectivelyBlank) {
+    if (state.cards && state.cards.length > 0) {
+      nuPaymentExpected =
+        state.cards.reduce(
+          (sum, c) => sum + (c.statements?.[1]?.minimumPayment ?? c.minimumPayment ?? 0),
+          0
+        ) + cuota350k;
+    } else {
+      nuPaymentExpected = (nuStatements[1]?.minimumPayment ?? 0) + cuota350k;
+    }
+  }
 
-  // Sumar cuotas o gastos custom de diciembre
+  let specialEvents = isDemo && !isEffectivelyBlank ? 1000000 + 298400 : 0;
+
+  // Sumar cuotas o gastos custom del próximo mes
   customSpecialExpenses.forEach((exp) => {
-    if (exp.startMonth === 'DIC_2026') {
+    if (exp.startMonth === 'DIC_2026' || exp.startMonth === 'NEXT' || exp.startMonth === 'ENE_2027') {
       if (exp.installments === 1) {
         specialEvents += exp.totalAmount;
       } else {
         nuPaymentExpected += exp.monthlyPayment;
       }
-    } else if (exp.startMonth === 'NOV_2026' && exp.installments > 1) {
+    } else if ((exp.startMonth === 'NOV_2026' || exp.startMonth === 'CURRENT') && exp.installments > 1) {
       nuPaymentExpected += exp.monthlyPayment;
     }
   });
@@ -332,7 +365,7 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
   }
 
   return {
-    nextMonthName: 'Diciembre 2026',
+    nextMonthName: isDemo ? 'Diciembre 2026' : getMonthLabelFromDate(1),
     totalIncome,
     fixedExpenses: fixedExpensesDic,
     cuotasAndDebts,

@@ -27,21 +27,23 @@ interface JsonGuideModalProps {
 
 type ModalTab = 'AI_PROMPT' | 'PASTE_JSON' | 'FILE_TEMPLATE';
 
-const AI_BUILDER_PROMPT = `Actúa como un asistente financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON de configuración para mi app de finanzas personales.
+const AI_BUILDER_PROMPT = `Actúa como un asistente financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON de configuración (esquema v3) para mi app de finanzas personales.
 
-Por favor hazme las preguntas necesarias de forma ordenada y sencilla (puedes agruparlas en 3 o 4 bloques cortos para que no sea tedioso):
-1. Nombre para mi panel (ej. "FINANZAS ANA") y cuánto dinero libre mínimo quiero dejar cada mes en mi bolsillo personal (por defecto 800000).
-2. Mis ingresos mensuales (salario neto fijo, ahorros o dinero recogido este mes, prima o bonos próximos, ingresos extras).
-3. Mis gastos fijos mensuales (ej. arriendo, transporte, celular, suscripciones, etc.), cuánto cuesta cada uno, si está activo y si lo pago por Débito ("CASH") o con Crédito ("NU").
-4. Mis deudas o créditos mensuales (cuota de vehículo/moto, educación/universidad con cuota actual y total, crédito prioritario con saldo actual, tasa mensual % y cuota obligatoria) y mis compras a cuotas o próximos pagos mínimos de tarjeta de crédito.
+Por favor hazme las preguntas necesarias de forma ordenada y sencilla (agrupadas en 3 o 4 bloques cortos):
+1. Nombre para mi panel (ej. "MI FINANZA"), mes actual (ej. "Diciembre 2026") y cuánto dinero libre mínimo quiero dejar cada mes en mi bolsillo personal (por defecto 800000).
+2. Mis ingresos del mes (salario neto fijo, ahorros o saldo a favor del mes, prima o bonos próximos, ingresos extras).
+3. Mis gastos fijos mensuales (arriendo, transporte, celular, suscripciones), cuánto cuesta cada uno, si está activo y si lo pago por Débito ("CASH") o con Tarjeta ("NU").
+4. Mis deudas/cuotas activas (en "customDebts": nombre, cuota mensual, saldo total restante y abono extra este mes), mis tarjetas de crédito (en "cards": banco, alias, últimos 4 dígitos, día de corte, día de pago, pago mínimo de este mes y deuda total), y mis eventos puntuales del mes actual ("CURRENT") o próximo ("NEXT") en "customSpecialExpenses".
 
 Reglas estrictas para el JSON final que me entregarás cuando responda tus preguntas:
 - Todos los montos deben ser números enteros en pesos sin puntos, comas ni signo $ (ejemplo: 3500000).
-- Entrega ÚNICAMENTE un bloque de código JSON válido con esta estructura exacta (sin texto adicional después):
+- NO inventes gastos de bolsillo: deja "pocketExpenses": [] salvo que te indique gastos sueltos específicos de este mes.
+- Entrega ÚNICAMENTE un bloque de código JSON válido con esta estructura exacta v3 (sin texto adicional después):
 
 {
   "appTitle": "MI FINANZA",
-  "theme": "dark",
+  "theme": "light",
+  "currentMonthLabel": "Diciembre 2026",
   "targetMonthlyBuffer": 800000,
   "incomes": {
     "salary": 0,
@@ -55,24 +57,29 @@ Reglas estrictas para el JSON final que me entregarás cuando responda tus pregu
     { "id": "fx-1", "name": "Arriendo", "amount": 0, "isActive": true, "isPaid": false, "paymentMethod": "CASH", "category": "vivienda" }
   ],
   "pocketExpenses": [],
-  "specialExpenseNovMode": 3,
-  "customSpecialExpenses": [],
-  "loadedStatements": [],
-  "debts": {
-    "motoMonthly": 0,
-    "uniMonthly": 0,
-    "uniCurrentInstallment": 1,
-    "uniTotalInstallments": 1,
-    "cellCurrentBalance": 0,
-    "cellRateMv": 0,
-    "cellMandatoryMonthly": 0,
-    "cellExtraPaymentNov": 0
-  },
-  "nuStatements": [
-    { "monthName": "Próximo Mes", "cutDate": "Corte día 15", "payDate": "Pago día 4", "minimumPayment": 0, "isEstimated": false }
+  "customSpecialExpenses": [
+    { "id": "sp-1", "name": "Evento puntual", "totalAmount": 0, "installments": 1, "monthlyPayment": 0, "interestRateMv": 0, "startMonth": "NEXT", "totalWithInterest": 0, "remainingInstallments": 1, "createdAt": "2026-12-01" }
   ],
-  "nuCreditPurchases": [
-    { "id": "nu-1", "merchant": "Comercio", "monthlyAmount": 0, "totalInstallments": 1, "currentInstallment": 1, "interestRateMv": 0, "remainingBalance": 0 }
+  "customDebts": [
+    { "id": "debt-1", "name": "Crédito / Cuota", "monthlyQuota": 0, "remainingBalance": 0, "extraPaymentThisMonth": 0, "isActive": true }
+  ],
+  "cards": [
+    {
+      "id": "card-1",
+      "bankId": "nu",
+      "bankName": "Nu Colombia",
+      "alias": "Nu Crédito",
+      "last4": "0000",
+      "cutDay": 15,
+      "payDay": 4,
+      "minimumPayment": 0,
+      "totalDebt": 0,
+      "statements": [
+        { "monthName": "Mes Actual", "cutDate": "Corte 15", "payDate": "Pago día 4", "minimumPayment": 0, "isEstimated": false },
+        { "monthName": "Próximo Mes", "cutDate": "Corte 15", "payDate": "Pago día 4", "minimumPayment": 0, "isEstimated": true }
+      ],
+      "purchases": []
+    }
   ]
 }
 

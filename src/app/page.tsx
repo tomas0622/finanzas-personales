@@ -11,6 +11,7 @@ import { GettingStartedGuideSheet } from '@/components/wallet/GettingStartedGuid
 import { FinanceEditorSheet } from '@/components/wallet/FinanceEditorSheet';
 import { HelpHubSheet } from '@/components/wallet/HelpHubSheet';
 import { BiometricLockGate } from '@/components/wallet/BiometricLockGate';
+import { SavingsManagerCard } from '@/components/wallet/SavingsManagerCard';
 import { PocketTracker } from '@/components/revolut/PocketTracker';
 import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
@@ -310,7 +311,10 @@ function DashboardContent() {
               {/* Bloque 1: Proyección Mes Siguiente + Ahorro */}
               <NextMonthRadar />
 
-              {/* Bloque 2: Ruta a Deuda $0 (con Sheets bajo demanda para cronograma y PDF) */}
+              {/* Bloque 2: Gestor de Ahorros y Abono Directo a Deudas */}
+              <SavingsManagerCard />
+
+              {/* Bloque 3: Ruta a Deuda $0 (con Sheets bajo demanda para cronograma y PDF) */}
               <DebtFutureSummary />
 
               {/* Accesos Rápidos de Utilidad */}

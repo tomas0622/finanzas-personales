@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { formatCop, generateIPhoneNotesFormat } from '@/domain/financialEngine';
+import { formatCop, generateIPhoneNotesFormat, getMonthLabelFromDate } from '@/domain/financialEngine';
 import { PaymentMethod, ExpenseCategory } from '@/types/finance';
-import { CheckSquare, Square, Copy, Check, Plus, Trash2, Edit2 } from 'lucide-react';
+import { CheckSquare, Square, Copy, Check, Plus, Trash2, Edit2, RotateCcw } from 'lucide-react';
 
 export function FixedExpensesTable() {
   const {
@@ -15,6 +15,7 @@ export function FixedExpensesTable() {
     updateFixedExpenseAmount,
     addFixedExpense,
     deleteFixedExpense,
+    rolloverNewMonth,
   } = useFinance();
 
   const [copied, setCopied] = useState(false);
@@ -77,14 +78,23 @@ export function FixedExpensesTable() {
               </span>
             </div>
             <h3 className="text-2xl font-semibold text-[var(--text-primary)] tracking-tight">
-              Tus gastos fijos mensuales
+              Tus gastos fijos ({state.currentMonthLabel || getMonthLabelFromDate(0)})
             </h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Administra tus rubros fijos, márcalos como pagados y define si se pagan por Débito o Crédito.
+              Los checks de <strong>Pagado</strong> son solo para llevar tu control de este mes; al cambiar de mes se desmarcan automáticamente.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={rolloverNewMonth}
+              title="Desmarcar checks y limpiar gastos diarios para iniciar nuevo mes"
+              className="h-[40px] px-3.5 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Nuevo mes</span>
+            </button>
             <button
               type="button"
               onClick={handleCopyNotes}

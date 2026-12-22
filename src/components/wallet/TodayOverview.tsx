@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useFinance } from '@/context/FinanceContext';
-import { calculateCurrentMonth, formatCop } from '@/domain/financialEngine';
+import { calculateCurrentMonth, formatCop, getMonthLabelFromDate } from '@/domain/financialEngine';
 import { BankWalletCarousel } from '@/components/wallet/BankWalletCarousel';
 import { FinanceEditorSheet } from '@/components/wallet/FinanceEditorSheet';
 import {
@@ -21,6 +21,7 @@ interface TodayOverviewProps {
 export function TodayOverview({ onGoToExpenses }: TodayOverviewProps) {
   const { state } = useFinance();
   const current = calculateCurrentMonth(state);
+  const monthLabel = state.currentMonthLabel || getMonthLabelFromDate(0);
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editorSection, setEditorSection] = useState<'INCOMES' | 'DEBTS'>('INCOMES');
@@ -70,11 +71,16 @@ export function TodayOverview({ onGoToExpenses }: TodayOverviewProps) {
         style={{ boxShadow: 'var(--card-shadow)' }}
         className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] p-5 sm:p-8 space-y-6"
       >
-        {/* Fila superior: Estado y Editar */}
-        <div className="flex items-center justify-between gap-3">
-          <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${st.pill}`}>
-            {st.icon}
-            <span>{st.label}</span>
+        {/* Fila superior: Estado + Mes Actual + Editar */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${st.pill}`}>
+              {st.icon}
+              <span>{st.label}</span>
+            </div>
+            <span className="px-3 py-1 rounded-full text-xs font-medium bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-secondary)]">
+              Mes actual: <strong className="text-[var(--text-primary)]">{monthLabel}</strong>
+            </span>
           </div>
 
           <button
@@ -93,7 +99,7 @@ export function TodayOverview({ onGoToExpenses }: TodayOverviewProps) {
         {/* Cifra Protagonista */}
         <div className="space-y-1">
           <p className="text-xs sm:text-sm font-medium text-[var(--text-secondary)]">
-            Dinero libre este mes
+            Dinero libre en {monthLabel}
           </p>
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <span className={`text-4xl sm:text-6xl font-bold tracking-tight font-mono tabular-nums ${st.number}`}>

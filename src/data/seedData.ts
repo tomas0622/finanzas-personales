@@ -4,6 +4,7 @@ import { FinancialState } from '@/types/finance';
 export const INITIAL_FINANCIAL_STATE: FinancialState = {
   appTitle: 'MI FINANZA',
   theme: 'light',
+  isDemoSeed: true,
   targetMonthlyBuffer: 800000,
   incomes: {
     salary: 3500000,

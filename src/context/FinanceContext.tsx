@@ -15,7 +15,12 @@ import {
 } from '@/types/finance';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from '@/domain/jsonValidator';
-import { getConsolidatedCards, getConsolidatedDebts } from '@/domain/financialEngine';
+import {
+  getConsolidatedCards,
+  getConsolidatedDebts,
+  getCurrentMonthKey,
+  getMonthLabelFromDate,
+} from '@/domain/financialEngine';
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -50,6 +55,8 @@ interface FinanceContextType {
   addCustomDebt: (debt: Omit<CustomDebtItem, 'id'>) => void;
   updateCustomDebt: (id: string, patch: Partial<CustomDebtItem>) => void;
   deleteCustomDebt: (id: string) => void;
+  applySavingsToDebt: (debtId: string, amount: number) => void;
+  rolloverNewMonth: () => void;
   startFromScratch: () => void;
   toggleTheme: () => void;
   updateAppTitle: (title: string) => void;
@@ -68,14 +75,75 @@ const LEGACY_STORAGE_KEY = 'tomas_g_finanzas_state_v2';
 const THEME_STORAGE_KEY = 'tg_theme_v3';
 const SYNC_TOKEN_STORAGE_KEY = 'mi_finanza_sync_token_v1';
 
-function normalizeState(raw: Partial<FinancialState>, themeOverride?: 'dark' | 'light' | null): FinancialState {
+const ZERO_INCOMES = {
+  salary: 0,
+  savingsNov: 0,
+  primaDic: 0,
+  extras: 0,
+  savingsDic: 0,
+  applePayIngresos: 0,
+};
+
+const ZERO_DEBTS = {
+  motoMonthly: 0,
+  uniMonthly: 0,
+  uniCurrentInstallment: 0,
+  uniTotalInstallments: 0,
+  cellCurrentBalance: 0,
+  cellRateMv: 0,
+  cellMandatoryMonthly: 0,
+  cellExtraPaymentNov: 0,
+};
+
+function normalizeState(
+  raw: Partial<FinancialState>,
+  themeOverride?: 'dark' | 'light' | null,
+  isImport = false
+): FinancialState {
+  const currentMonthKey = getCurrentMonthKey();
+  const base: FinancialState = isImport
+    ? {
+        appTitle: raw.appTitle || 'MI FINANZA',
+        theme: themeOverride || raw.theme || 'light',
+        isDemoSeed: false,
+        isBlankStart: Boolean(raw.isBlankStart),
+        activeMonthKey: raw.activeMonthKey || currentMonthKey,
+        currentMonthLabel: raw.currentMonthLabel || getMonthLabelFromDate(0),
+        targetMonthlyBuffer: raw.targetMonthlyBuffer ?? 0,
+        incomes: { ...ZERO_INCOMES, ...(raw.incomes || {}) },
+        fixedExpenses: raw.fixedExpenses || [],
+        pocketExpenses: raw.pocketExpenses || [],
+        specialExpenseNovMode: raw.specialExpenseNovMode ?? 1,
+        customSpecialExpenses: raw.customSpecialExpenses || [],
+        loadedStatements: raw.loadedStatements || [],
+        debts: { ...ZERO_DEBTS, ...(raw.debts || {}) },
+        customDebts: raw.customDebts,
+        nuStatements: raw.nuStatements || [],
+        nuCreditPurchases: raw.nuCreditPurchases || [],
+        cards: raw.cards,
+        activeCardId: raw.activeCardId,
+      }
+    : {
+        ...INITIAL_FINANCIAL_STATE,
+        ...raw,
+        theme: themeOverride || raw.theme || 'light',
+        customSpecialExpenses: raw.customSpecialExpenses || [],
+        loadedStatements: raw.loadedStatements || [],
+      };
+
+  // Si avanzó el mes calendario respecto al último mes guardado, desmarcar checks de Pagado automáticamente
+  const needsMonthlyReset = Boolean(base.activeMonthKey && base.activeMonthKey < currentMonthKey);
+  const fixedExpenses = needsMonthlyReset
+    ? (base.fixedExpenses || []).map((f) => ({ ...f, isPaid: false }))
+    : base.fixedExpenses || [];
+
   const merged: FinancialState = {
-    ...INITIAL_FINANCIAL_STATE,
-    ...raw,
-    theme: themeOverride || raw.theme || 'light',
-    customSpecialExpenses: raw.customSpecialExpenses || [],
-    loadedStatements: raw.loadedStatements || [],
+    ...base,
+    fixedExpenses,
+    activeMonthKey: currentMonthKey,
+    currentMonthLabel: needsMonthlyReset ? getMonthLabelFromDate(0) : base.currentMonthLabel || getMonthLabelFromDate(0),
   };
+
   const cards = getConsolidatedCards(merged);
   const customDebts = getConsolidatedDebts(merged);
   const isEffectivelyBlank =
@@ -555,11 +623,58 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const applySavingsToDebt = useCallback((debtId: string, amount: number) => {
+    const cleanAmount = Math.max(0, Math.round(amount));
+    if (cleanAmount <= 0) return;
+
+    setState((prev) => {
+      const availableNov = prev.incomes.savingsNov || 0;
+      const availableDic = prev.incomes.savingsDic || 0;
+      let remainingToDeduct = cleanAmount;
+
+      const nextSavingsDic = Math.max(0, availableDic - remainingToDeduct);
+      remainingToDeduct = Math.max(0, remainingToDeduct - availableDic);
+      const nextSavingsNov = Math.max(0, availableNov - remainingToDeduct);
+
+      const updatedDebts = getConsolidatedDebts(prev).map((d) => {
+        if (d.id !== debtId) return d;
+        return {
+          ...d,
+          remainingBalance: Math.max(0, d.remainingBalance - cleanAmount),
+          extraPaymentThisMonth: (d.extraPaymentThisMonth || 0) + cleanAmount,
+        };
+      });
+
+      return {
+        ...prev,
+        incomes: {
+          ...prev.incomes,
+          savingsNov: nextSavingsNov,
+          savingsDic: nextSavingsDic,
+        },
+        customDebts: updatedDebts,
+      };
+    });
+  }, []);
+
+  const rolloverNewMonth = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      activeMonthKey: getCurrentMonthKey(),
+      currentMonthLabel: getMonthLabelFromDate(0),
+      fixedExpenses: prev.fixedExpenses.map((f) => ({ ...f, isPaid: false })),
+      pocketExpenses: [],
+    }));
+  }, []);
+
   const startFromScratch = useCallback(() => {
     setState((prev) => ({
       ...INITIAL_FINANCIAL_STATE,
       theme: prev.theme,
+      isDemoSeed: false,
       isBlankStart: true,
+      activeMonthKey: getCurrentMonthKey(),
+      currentMonthLabel: getMonthLabelFromDate(0),
       appTitle: prev.appTitle === 'MI FINANZA' ? 'MI FINANZA' : prev.appTitle,
       targetMonthlyBuffer: 0,
       specialExpenseNovMode: 1,
@@ -598,7 +713,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     if (!validation.isValid || !validation.parsed) {
       return false;
     }
-    setState(normalizeState(validation.parsed));
+    setState((prev) => normalizeState(validation.parsed!, prev.theme, true));
     return true;
   }, []);
 
@@ -635,6 +750,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         addCustomDebt,
         updateCustomDebt,
         deleteCustomDebt,
+        applySavingsToDebt,
+        rolloverNewMonth,
         startFromScratch,
         toggleTheme,
         updateAppTitle,
