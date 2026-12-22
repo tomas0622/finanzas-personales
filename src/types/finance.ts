@@ -22,6 +22,7 @@ export interface FixedExpense {
   id: string;
   name: string;
   amount: number;
+  spentAmount?: number;
   isActive: boolean;
   isPaid: boolean;
   paymentMethod: PaymentMethod;

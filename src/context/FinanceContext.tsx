@@ -18,6 +18,10 @@ import {
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from '@/domain/jsonValidator';
 import {
+  applyExpenseWithMerchantRules,
+  calculateUnusedFixedSurplus,
+} from '@/domain/merchantRules';
+import {
   getConsolidatedCards,
   getConsolidatedDebts,
   getCurrentMonthKey,
@@ -469,32 +473,23 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       options?: { cardName?: string; isReimbursable?: boolean }
     ) => {
       setState((prev) => {
-        const lowerDesc = description.trim().toLowerCase();
-        const matchedRule = (prev.merchantRules || []).find(
-          (r) => r.keyword.trim() && lowerDesc.includes(r.keyword.trim().toLowerCase())
-        );
-
-        if (matchedRule && matchedRule.targetType === 'FIXED' && matchedRule.fixedExpenseId) {
-          return {
-            ...prev,
-            fixedExpenses: prev.fixedExpenses.map((f) =>
-              f.id === matchedRule.fixedExpenseId ? { ...f, isPaid: true } : f
-            ),
-          };
-        }
-
-        const newPocket: PocketExpense = {
-          id: `pkt-${Date.now()}`,
+        const result = applyExpenseWithMerchantRules({
+          fixedExpenses: prev.fixedExpenses,
+          pocketExpenses: prev.pocketExpenses,
+          merchantRules: prev.merchantRules || [],
           description,
           amount,
           date: new Date().toISOString().split('T')[0],
           source,
           cardName: options?.cardName,
           isReimbursable: options?.isReimbursable,
-        };
+          idPrefix: 'pkt',
+        });
+
         return {
           ...prev,
-          pocketExpenses: [newPocket, ...prev.pocketExpenses],
+          fixedExpenses: result.fixedExpenses,
+          pocketExpenses: result.pocketExpenses,
         };
       });
     },
@@ -558,7 +553,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const uncheckAllFixedExpenses = useCallback(() => {
     setState((prev) => ({
       ...prev,
-      fixedExpenses: prev.fixedExpenses.map((f) => ({ ...f, isPaid: false })),
+      fixedExpenses: prev.fixedExpenses.map((f) => ({ ...f, isPaid: false, spentAmount: 0 })),
     }));
   }, []);
 
@@ -763,13 +758,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const rolloverNewMonth = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      activeMonthKey: getCurrentMonthKey(),
-      currentMonthLabel: getMonthLabelFromDate(0),
-      fixedExpenses: prev.fixedExpenses.map((f) => ({ ...f, isPaid: false })),
-      pocketExpenses: [],
-    }));
+    setState((prev) => {
+      const unusedSurplus = calculateUnusedFixedSurplus(prev.fixedExpenses);
+      return {
+        ...prev,
+        activeMonthKey: getCurrentMonthKey(),
+        currentMonthLabel: getMonthLabelFromDate(0),
+        incomes: unusedSurplus > 0
+          ? {
+              ...prev.incomes,
+              savingsDic: (prev.incomes.savingsDic || 0) + unusedSurplus,
+            }
+          : prev.incomes,
+        fixedExpenses: prev.fixedExpenses.map((f) => ({ ...f, isPaid: false, spentAmount: 0 })),
+        pocketExpenses: [],
+      };
+    });
   }, []);
 
   const startFromScratch = useCallback(() => {

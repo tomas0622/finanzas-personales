@@ -223,8 +223,28 @@ export function FixedExpensesTable() {
                       {f.name}
                     </span>
                     <span className="text-[11px] font-mono text-[var(--text-tertiary)]">
-                      {f.isPaid ? 'Pagado' : 'Pendiente'} {f.category ? `· ${f.category}` : ''}
+                      {f.isPaid ? 'Pagado' : (f.spentAmount || 0) > 0 ? 'En curso' : 'Pendiente'} {f.category ? `· ${f.category}` : ''}
                     </span>
+                    {(f.spentAmount || 0) > 0 && (
+                      <div className="mt-1.5 space-y-1 max-w-[190px]">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-[var(--text-secondary)]">
+                          <span>Acumulado: {formatCop(f.spentAmount || 0)}</span>
+                          {(f.spentAmount || 0) > f.amount && (
+                            <span className="text-[#E61E49] font-semibold">
+                              +{formatCop((f.spentAmount || 0) - f.amount)} bolsillo
+                            </span>
+                          )}
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
+                          <div
+                            style={{ width: `${Math.min(100, ((f.spentAmount || 0) / Math.max(1, f.amount)) * 100)}%` }}
+                            className={`h-full rounded-full ${
+                              (f.spentAmount || 0) > f.amount ? 'bg-[#E61E49]' : 'bg-[var(--accent-blue)]'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </button>
 
@@ -367,6 +387,22 @@ export function FixedExpensesTable() {
                           </span>
                         )}
                       </div>
+                      {(f.spentAmount || 0) > 0 && (
+                        <div className="mt-1.5 flex items-center gap-2 max-w-[240px]">
+                          <div className="flex-1 h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
+                            <div
+                              style={{ width: `${Math.min(100, ((f.spentAmount || 0) / Math.max(1, f.amount)) * 100)}%` }}
+                              className={`h-full rounded-full ${
+                                (f.spentAmount || 0) > f.amount ? 'bg-[#E61E49]' : 'bg-[var(--accent-blue)]'
+                              }`}
+                            />
+                          </div>
+                          <span className="text-[10px] font-mono text-[var(--text-secondary)] whitespace-nowrap">
+                            {formatCop(f.spentAmount || 0)}
+                            {(f.spentAmount || 0) > f.amount ? ` (+${formatCop((f.spentAmount || 0) - f.amount)} bolsillo)` : ''}
+                          </span>
+                        </div>
+                      )}
                     </td>
 
                     {/* Monto con edición inline */}

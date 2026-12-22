@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifySyncAuth, readCloudState, writeCloudState } from '@/lib/cloudStore';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
-import { PocketExpense } from '@/types/finance';
+import { applyExpenseWithMerchantRules } from '@/domain/merchantRules';
 
 export const dynamic = 'force-dynamic';
 
@@ -117,51 +117,39 @@ export async function POST(req: Request) {
       };
     });
 
-    // 2. Reglas de autoclasificación por comercio: evitar doble descuento si ya pertenece a un gasto fijo
-    const lowerDesc = description.toLowerCase();
-    const matchedRule = (currentState.merchantRules || []).find(
-      (r) => r.keyword.trim() && lowerDesc.includes(r.keyword.trim().toLowerCase())
-    );
-
-    let updatedFixed = currentState.fixedExpenses || [];
-    let classifiedAs: 'FIXED' | 'POCKET' = 'POCKET';
-    let updatedPocket = currentState.pocketExpenses || [];
-
-    if (matchedRule && matchedRule.targetType === 'FIXED' && matchedRule.fixedExpenseId) {
-      classifiedAs = 'FIXED';
-      updatedFixed = updatedFixed.map((f) =>
-        f.id === matchedRule.fixedExpenseId ? { ...f, isPaid: true } : f
-      );
-    } else {
-      const newExpense: PocketExpense = {
-        id: `pocket-api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        description,
-        amount: roundedAmount,
-        date: bogotaDate,
-        source: d.source || 'APPLE_PAY',
-        cardName: cardName || undefined,
-        isReimbursable: Boolean(d.isReimbursable),
-      };
-      updatedPocket = [newExpense, ...updatedPocket];
-    }
+    // 2. Reglas de autoclasificación por comercio: acumula al tope fijo y solo envía excedente al bolsillo
+    const ruleResult = applyExpenseWithMerchantRules({
+      fixedExpenses: currentState.fixedExpenses || [],
+      pocketExpenses: currentState.pocketExpenses || [],
+      merchantRules: currentState.merchantRules || [],
+      description,
+      amount: roundedAmount,
+      date: bogotaDate,
+      source: d.source || 'APPLE_PAY',
+      cardName: cardName || undefined,
+      isReimbursable: Boolean(d.isReimbursable),
+      idPrefix: 'pocket-api',
+    });
 
     const updatedState = {
       ...currentState,
       cards: updatedCards,
-      fixedExpenses: updatedFixed,
-      pocketExpenses: updatedPocket,
+      fixedExpenses: ruleResult.fixedExpenses,
+      pocketExpenses: ruleResult.pocketExpenses,
     };
 
     const saved = await writeCloudState(updatedState);
 
     return NextResponse.json({
       ok: true,
-      classifiedAs,
+      classifiedAs: ruleResult.classifiedAs,
+      matchedFixedName: ruleResult.matchedFixedName || null,
+      excessToPocket: ruleResult.excessToPocket,
       routedCard: routedCardAlias,
       amount: roundedAmount,
       description,
       updatedAt: saved.updatedAt,
-      pocketCount: updatedPocket.length,
+      pocketCount: ruleResult.pocketExpenses.length,
     });
   } catch (err) {
     console.error('Error registrando gasto silencioso:', err);
