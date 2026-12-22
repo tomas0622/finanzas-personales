@@ -15,6 +15,7 @@ export function FixedExpensesTable() {
     updateFixedExpenseAmount,
     addFixedExpense,
     deleteFixedExpense,
+    uncheckAllFixedExpenses,
     rolloverNewMonth,
   } = useFinance();
 
@@ -86,6 +87,15 @@ export function FixedExpensesTable() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={uncheckAllFixedExpenses}
+              title="Desmarcar todos los checks de Pagado sin borrar gastos diarios"
+              className="h-[40px] px-3.5 rounded-full bg-[var(--surface-raised)] hover:bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
+            >
+              <Square className="w-3.5 h-3.5" />
+              <span>Desmarcar todo</span>
+            </button>
             <button
               type="button"
               onClick={rolloverNewMonth}

@@ -126,6 +126,9 @@ function normalizeState(
         currentMonthLabel: raw.currentMonthLabel || getMonthLabelFromDate(0),
         targetMonthlyBuffer: raw.targetMonthlyBuffer ?? 0,
         incomes: { ...ZERO_INCOMES, ...(raw.incomes || {}) },
+        incomeEntries: raw.incomeEntries || [],
+        merchantRules: raw.merchantRules || [],
+        provisionCreditFixedInFuture: raw.provisionCreditFixedInFuture,
         fixedExpenses: raw.fixedExpenses || [],
         pocketExpenses: raw.pocketExpenses || [],
         specialExpenseNovMode: raw.specialExpenseNovMode ?? 1,
@@ -465,19 +468,35 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       source: 'MANUAL' | 'APPLE_PAY' | 'EXTRACTO' = 'MANUAL',
       options?: { cardName?: string; isReimbursable?: boolean }
     ) => {
-      const newPocket: PocketExpense = {
-        id: `pkt-${Date.now()}`,
-        description,
-        amount,
-        date: new Date().toISOString().split('T')[0],
-        source,
-        cardName: options?.cardName,
-        isReimbursable: options?.isReimbursable,
-      };
-      setState((prev) => ({
-        ...prev,
-        pocketExpenses: [newPocket, ...prev.pocketExpenses],
-      }));
+      setState((prev) => {
+        const lowerDesc = description.trim().toLowerCase();
+        const matchedRule = (prev.merchantRules || []).find(
+          (r) => r.keyword.trim() && lowerDesc.includes(r.keyword.trim().toLowerCase())
+        );
+
+        if (matchedRule && matchedRule.targetType === 'FIXED' && matchedRule.fixedExpenseId) {
+          return {
+            ...prev,
+            fixedExpenses: prev.fixedExpenses.map((f) =>
+              f.id === matchedRule.fixedExpenseId ? { ...f, isPaid: true } : f
+            ),
+          };
+        }
+
+        const newPocket: PocketExpense = {
+          id: `pkt-${Date.now()}`,
+          description,
+          amount,
+          date: new Date().toISOString().split('T')[0],
+          source,
+          cardName: options?.cardName,
+          isReimbursable: options?.isReimbursable,
+        };
+        return {
+          ...prev,
+          pocketExpenses: [newPocket, ...prev.pocketExpenses],
+        };
+      });
     },
     []
   );

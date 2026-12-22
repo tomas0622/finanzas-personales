@@ -39,6 +39,24 @@ const V3_SCHEMA_EXAMPLE_OBJECT = {
     savingsDic: 0,
     applePayIngresos: 0,
   },
+  incomeEntries: [
+    {
+      id: 'inc-1',
+      description: 'Horas extras / Bono ejemplo (si no hay, deja [])',
+      amount: 150000,
+      date: '2026-12-20',
+      category: 'OVERTIME',
+      status: 'RECEIVED',
+    },
+  ],
+  merchantRules: [
+    {
+      id: 'rule-1',
+      keyword: 'texaco',
+      targetType: 'FIXED',
+      fixedExpenseId: 'fx-1',
+    },
+  ],
   fixedExpenses: [
     {
       id: 'fx-1',
@@ -151,6 +169,7 @@ Reglas estrictas para el JSON final que me entregarás cuando responda tus pregu
 - Todos los montos deben ser números enteros en pesos sin puntos, comas ni signo $ (ejemplo: 3500000).
 - Todos los arreglos muestran abajo un objeto de ejemplo con sus llaves exactas; si un arreglo no tiene registros reales del usuario (como "pocketExpenses", "cards", "purchases" o "customDebts"), déjalo vacío [] sin inventar datos de ejemplo.
 - El sistema soporta cualquier banco en "cards": usa en "bankId" el que corresponda ("nu", "bancolombia", "davivienda", "rappicard", "lulo", "bogota", "custom") y puedes agregar múltiples tarjetas en el arreglo "cards".
+- En "incomeEntries" puedes registrar ingresos adicionales ("RECEIVED" o "PENDING" para cuentas por cobrar) y en "merchantRules" reglas de autoclasificación por palabra clave ("keyword" en minúsculas → "fixedExpenseId" para marcar ese gasto fijo como pagado al llegar por Apple Pay).
 - Entrega ÚNICAMENTE un bloque de código JSON válido con esta estructura exacta v3 (sin texto adicional después):
 
 ${JSON.stringify(V3_SCHEMA_EXAMPLE_OBJECT, null, 2)}

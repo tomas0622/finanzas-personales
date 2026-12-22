@@ -12,6 +12,8 @@ import { FinanceEditorSheet } from '@/components/wallet/FinanceEditorSheet';
 import { HelpHubSheet } from '@/components/wallet/HelpHubSheet';
 import { BiometricLockGate } from '@/components/wallet/BiometricLockGate';
 import { SavingsManagerCard } from '@/components/wallet/SavingsManagerCard';
+import { MerchantRulesCard } from '@/components/wallet/MerchantRulesCard';
+import { IncomeEntriesCard } from '@/components/wallet/IncomeEntriesCard';
 import { PocketTracker } from '@/components/revolut/PocketTracker';
 import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
@@ -207,6 +209,7 @@ function DashboardContent() {
               className="flex flex-col"
             >
               <TodayOverview onGoToExpenses={() => handleSelectTab('gastos')} />
+              <IncomeEntriesCard />
             </motion.div>
           )}
 
@@ -260,7 +263,12 @@ function DashboardContent() {
                 {(expenseViewMode === 'ALL' || expenseViewMode === 'MONTH') && <PocketTracker />}
               </div>
 
-              {(expenseViewMode === 'ALL' || expenseViewMode === 'FIXED') && <FixedExpensesTable />}
+              {(expenseViewMode === 'ALL' || expenseViewMode === 'FIXED') && (
+                <>
+                  <FixedExpensesTable />
+                  <MerchantRulesCard />
+                </>
+              )}
             </motion.div>
           )}
 
