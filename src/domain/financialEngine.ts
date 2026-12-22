@@ -266,9 +266,10 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
     statusBadgeText = `EN NEGATIVO: Déficit de -${formatCop(Math.abs(netFreeMoney))}`;
   }
 
-  // Gastos sueltos del bolsillo de $800k
+  // Gastos sueltos del bolsillo: el tope real nunca supera el dinero libre del mes
+  const realPocketCap = Math.min(targetMonthlyBuffer, Math.max(0, netFreeMoney));
   const pocketSpent = pocketExpenses.reduce((acc, p) => acc + p.amount, 0);
-  const pocketAvailable = Math.max(0, targetMonthlyBuffer - pocketSpent);
+  const pocketAvailable = Math.max(0, realPocketCap - pocketSpent);
 
   return {
     totalIncome,

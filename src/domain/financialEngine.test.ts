@@ -170,4 +170,23 @@ describe('Auditor y Motor Financiero', () => {
     expect(radar.surplusForCellExtra).toBe(0);
     expect(radar.isViable).toBe(true);
   });
+
+  it('Limita el bolsillo disponible real al dinero libre del mes cuando no alcanza la meta', () => {
+    const tightState = {
+      ...INITIAL_FINANCIAL_STATE,
+      isDemoSeed: false,
+      targetMonthlyBuffer: 800000,
+      incomes: { salary: 1500000, savingsNov: 0, primaDic: 0, extras: 0 },
+      fixedExpenses: [
+        { id: 'f1', name: 'Arriendo', amount: 1200000, isActive: true, isPaid: false, paymentMethod: 'CASH' as const },
+      ],
+      customDebts: [],
+      cards: [],
+      nuStatements: [],
+      pocketExpenses: [],
+    };
+    const curr = calculateCurrentMonth(tightState);
+    expect(curr.netFreeMoney).toBe(300000);
+    expect(curr.pocketAvailable).toBe(300000);
+  });
 });

@@ -20,9 +20,10 @@ export function PocketTracker() {
     setAmt('');
   };
 
+  const realPocketCap = Math.min(current.targetBuffer, Math.max(0, current.netFreeMoney));
   const percentSpent =
-    current.targetBuffer > 0
-      ? Math.min(100, (current.pocketSpent / current.targetBuffer) * 100)
+    realPocketCap > 0
+      ? Math.min(100, (current.pocketSpent / realPocketCap) * 100)
       : 0;
 
   return (
@@ -35,27 +36,35 @@ export function PocketTracker() {
           </div>
           <div>
             <h3 className="text-base font-semibold text-[var(--text-primary)] tracking-tight">
-              Bolsillo para gastos personales ({formatCop(current.targetBuffer)})
+              Bolsillo personal (Meta: {formatCop(current.targetBuffer)})
             </h3>
             <p className="text-xs text-[var(--text-secondary)]">
-              Tu margen mensual para salidas, antojos y comidas fuera
+              {current.netFreeMoney >= current.targetBuffer
+                ? `Cumples la meta: tienes ${formatCop(current.targetBuffer)} libres + ${formatCop(current.marginVsBuffer)} de margen extra.`
+                : current.netFreeMoney > 0
+                ? `Según tu flujo real, solo alcanzas ${formatCop(realPocketCap)} de los ${formatCop(current.targetBuffer)} deseados.`
+                : 'Sin dinero libre disponible este mes para gastos personales.'}
             </p>
           </div>
         </div>
 
-        <div className="text-right font-mono">
-          <span className="text-xs text-[var(--text-secondary)] block">Disponible Hoy</span>
-          <span className="text-xl font-bold text-[var(--accent-teal)] tabular-nums">
+        <div className="text-left sm:text-right font-mono">
+          <span className="text-xs text-[var(--text-secondary)] block">Disponible real hoy</span>
+          <span
+            className={`text-xl font-bold tabular-nums ${
+              current.pocketAvailable > 0 ? 'text-[var(--accent-teal)]' : 'text-[var(--accent-rose)]'
+            }`}
+          >
             {formatCop(current.pocketAvailable)}
           </span>
         </div>
       </div>
 
-      {/* Barra de Progreso con Gradiente */}
+      {/* Barra de Progreso */}
       <div>
         <div className="flex justify-between text-xs font-mono text-[var(--text-secondary)] mb-2">
           <span>Gastado: {formatCop(current.pocketSpent)} ({percentSpent.toFixed(0)}%)</span>
-          <span>Presupuesto: {formatCop(current.targetBuffer)}</span>
+          <span>Tope real: {formatCop(realPocketCap)}</span>
         </div>
         <div className="w-full h-3 bg-[var(--surface-sunken)] rounded-full overflow-hidden border border-[var(--border-primary)] p-0.5">
           <div
