@@ -156,7 +156,7 @@ export function FixedExpensesTable() {
               className="px-3 py-2 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)] font-mono"
             >
               <option value="CASH">Débito</option>
-              <option value="NU">Crédito</option>
+              <option value="CREDIT">Crédito</option>
             </select>
             <select
               value={newCategory}
@@ -267,10 +267,10 @@ export function FixedExpensesTable() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setFixedExpenseMethod(f.id, 'NU')}
+                    onClick={() => setFixedExpenseMethod(f.id, 'CREDIT')}
                     className={`min-h-[32px] px-3 rounded-full text-xs font-medium transition-all ${
-                      f.paymentMethod === 'NU'
-                        ? 'bg-[#820AD1] text-white font-semibold'
+                      f.paymentMethod === 'CREDIT' || f.paymentMethod === 'NU'
+                        ? 'bg-[var(--accent-blue)] text-white font-semibold'
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
@@ -406,10 +406,10 @@ export function FixedExpensesTable() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setFixedExpenseMethod(f.id, 'NU')}
+                          onClick={() => setFixedExpenseMethod(f.id, 'CREDIT')}
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono transition-all ${
-                            f.paymentMethod === 'NU'
-                              ? 'bg-[#820AD1] text-white font-semibold shadow-xs'
+                            f.paymentMethod === 'CREDIT' || f.paymentMethod === 'NU'
+                              ? 'bg-[var(--accent-blue)] text-white font-semibold shadow-xs'
                               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >

@@ -641,7 +641,7 @@ export function generateIPhoneNotesFormat(state: FinancialState): string {
   fixedExpenses
     .filter((f) => f.isActive)
     .forEach((f) => {
-      text += `- [${f.isPaid ? 'x' : ' '}] ${f.name}: ${formatCop(f.amount)} (${f.paymentMethod === 'NU' ? 'Crédito' : 'Débito'})\n`;
+      text += `- [${f.isPaid ? 'x' : ' '}] ${f.name}: ${formatCop(f.amount)} (${f.paymentMethod === 'CREDIT' || f.paymentMethod === 'NU' ? 'Crédito' : 'Débito'})\n`;
     });
 
   text += `\nCUOTAS Y DEUDAS:\n`;

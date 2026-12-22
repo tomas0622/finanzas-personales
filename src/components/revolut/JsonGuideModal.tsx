@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { useFinance } from '@/context/FinanceContext';
 import { validateFinancialJson } from '@/domain/jsonValidator';
 import { formatCop } from '@/domain/financialEngine';
@@ -27,61 +26,131 @@ interface JsonGuideModalProps {
 
 type ModalTab = 'AI_PROMPT' | 'PASTE_JSON' | 'FILE_TEMPLATE';
 
-const AI_BUILDER_PROMPT = `Actúa como un asistente financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON de configuración (esquema v3) para mi app de finanzas personales.
+const V3_SCHEMA_EXAMPLE_OBJECT = {
+  appTitle: 'MI FINANZA',
+  theme: 'light',
+  currentMonthLabel: 'Diciembre 2026',
+  targetMonthlyBuffer: 800000,
+  incomes: {
+    salary: 3500000,
+    savingsNov: 0,
+    primaDic: 1750000,
+    extras: 0,
+    savingsDic: 0,
+    applePayIngresos: 0,
+  },
+  fixedExpenses: [
+    {
+      id: 'fx-1',
+      name: 'Arriendo',
+      amount: 800000,
+      isActive: true,
+      isPaid: false,
+      paymentMethod: 'CASH',
+      category: 'vivienda',
+    },
+    {
+      id: 'fx-2',
+      name: 'Plan Móvil',
+      amount: 60000,
+      isActive: true,
+      isPaid: false,
+      paymentMethod: 'CREDIT',
+      category: 'servicios',
+    },
+  ],
+  pocketExpenses: [
+    {
+      id: 'pk-1',
+      description: 'Almuerzo ejemplo (si no tienes gastos hoy, deja esta lista [] vacía)',
+      amount: 25000,
+      date: '2026-12-22',
+      source: 'MANUAL',
+    },
+  ],
+  customSpecialExpenses: [
+    {
+      id: 'sp-1',
+      name: 'Evento puntual (ej. Paseo o Regalo)',
+      totalAmount: 500000,
+      installments: 1,
+      monthlyPayment: 500000,
+      interestRateMv: 0,
+      startMonth: 'NEXT',
+      totalWithInterest: 500000,
+      remainingInstallments: 1,
+      createdAt: '2026-12-01',
+    },
+  ],
+  customDebts: [
+    {
+      id: 'debt-1',
+      name: 'Crédito / Cuota',
+      monthlyQuota: 224000,
+      remainingBalance: 2000000,
+      extraPaymentThisMonth: 0,
+      isPriority: true,
+      isActive: true,
+    },
+  ],
+  activeCardId: 'card-1',
+  cards: [
+    {
+      id: 'card-1',
+      bankId: 'bancolombia',
+      bankName: 'Bancolombia',
+      alias: 'Tarjeta Principal',
+      last4: '1234',
+      cutDay: 15,
+      payDay: 4,
+      minimumPayment: 550000,
+      totalDebt: 1500000,
+      statements: [
+        {
+          monthName: 'Mes Actual',
+          cutDate: 'Corte día 15',
+          payDate: 'Pago día 4',
+          minimumPayment: 550000,
+          isEstimated: false,
+        },
+        {
+          monthName: 'Próximo Mes',
+          cutDate: 'Corte día 15',
+          payDate: 'Pago día 4',
+          minimumPayment: 420000,
+          isEstimated: true,
+        },
+      ],
+      purchases: [
+        {
+          id: 'cp-1',
+          merchant: 'Compra diferida ejemplo',
+          monthlyAmount: 100000,
+          totalInstallments: 6,
+          currentInstallment: 2,
+          interestRateMv: 0,
+          remainingBalance: 400000,
+        },
+      ],
+    },
+  ],
+};
+
+const AI_BUILDER_PROMPT = `Actúa como un asistente financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON de configuración (esquema v3 multi-banco) para mi app de finanzas personales.
 
 Por favor hazme las preguntas necesarias de forma ordenada y sencilla (agrupadas en 3 o 4 bloques cortos):
 1. Nombre para mi panel (ej. "MI FINANZA"), mes actual (ej. "Diciembre 2026") y cuánto dinero libre mínimo quiero dejar cada mes en mi bolsillo personal (por defecto 800000).
-2. Mis ingresos del mes (salario neto fijo, ahorros o saldo a favor del mes, prima o bonos próximos, ingresos extras).
-3. Mis gastos fijos mensuales (arriendo, transporte, celular, suscripciones), cuánto cuesta cada uno, si está activo y si lo pago por Débito ("CASH") o con Tarjeta ("NU").
-4. Mis deudas/cuotas activas (en "customDebts": nombre, cuota mensual, saldo total restante y abono extra este mes), mis tarjetas de crédito (en "cards": banco, alias, últimos 4 dígitos, día de corte, día de pago, pago mínimo de este mes y deuda total), y mis eventos puntuales del mes actual ("CURRENT") o próximo ("NEXT") en "customSpecialExpenses".
+2. Mis ingresos del mes actual ("salary", "savingsNov", "extras") y lo proyectado para el próximo mes ("primaDic", "savingsDic").
+3. Mis gastos fijos mensuales (arriendo, transporte, celular, suscripciones), cuánto cuesta cada uno, si está activo y si lo pago por Débito ("CASH") o con Tarjeta de Crédito ("CREDIT").
+4. Mis deudas/cuotas activas ("customDebts"), TODAS mis tarjetas de crédito de cualquier banco ("cards" con sus "statements" y "purchases" diferidas; o [] si no tengo tarjetas) y mis eventos puntuales del mes actual ("startMonth": "CURRENT") o próximo ("startMonth": "NEXT") en "customSpecialExpenses".
 
 Reglas estrictas para el JSON final que me entregarás cuando responda tus preguntas:
 - Todos los montos deben ser números enteros en pesos sin puntos, comas ni signo $ (ejemplo: 3500000).
-- NO inventes gastos de bolsillo: deja "pocketExpenses": [] salvo que te indique gastos sueltos específicos de este mes.
+- Todos los arreglos muestran abajo un objeto de ejemplo con sus llaves exactas; si un arreglo no tiene registros reales del usuario (como "pocketExpenses", "cards", "purchases" o "customDebts"), déjalo vacío [] sin inventar datos de ejemplo.
+- El sistema soporta cualquier banco en "cards": usa en "bankId" el que corresponda ("nu", "bancolombia", "davivienda", "rappicard", "lulo", "bogota", "custom") y puedes agregar múltiples tarjetas en el arreglo "cards".
 - Entrega ÚNICAMENTE un bloque de código JSON válido con esta estructura exacta v3 (sin texto adicional después):
 
-{
-  "appTitle": "MI FINANZA",
-  "theme": "light",
-  "currentMonthLabel": "Diciembre 2026",
-  "targetMonthlyBuffer": 800000,
-  "incomes": {
-    "salary": 0,
-    "savingsNov": 0,
-    "primaDic": 0,
-    "extras": 0,
-    "savingsDic": 0,
-    "applePayIngresos": 0
-  },
-  "fixedExpenses": [
-    { "id": "fx-1", "name": "Arriendo", "amount": 0, "isActive": true, "isPaid": false, "paymentMethod": "CASH", "category": "vivienda" }
-  ],
-  "pocketExpenses": [],
-  "customSpecialExpenses": [
-    { "id": "sp-1", "name": "Evento puntual", "totalAmount": 0, "installments": 1, "monthlyPayment": 0, "interestRateMv": 0, "startMonth": "NEXT", "totalWithInterest": 0, "remainingInstallments": 1, "createdAt": "2026-12-01" }
-  ],
-  "customDebts": [
-    { "id": "debt-1", "name": "Crédito / Cuota", "monthlyQuota": 0, "remainingBalance": 0, "extraPaymentThisMonth": 0, "isActive": true }
-  ],
-  "cards": [
-    {
-      "id": "card-1",
-      "bankId": "nu",
-      "bankName": "Nu Colombia",
-      "alias": "Nu Crédito",
-      "last4": "0000",
-      "cutDay": 15,
-      "payDay": 4,
-      "minimumPayment": 0,
-      "totalDebt": 0,
-      "statements": [
-        { "monthName": "Mes Actual", "cutDate": "Corte 15", "payDate": "Pago día 4", "minimumPayment": 0, "isEstimated": false },
-        { "monthName": "Próximo Mes", "cutDate": "Corte 15", "payDate": "Pago día 4", "minimumPayment": 0, "isEstimated": true }
-      ],
-      "purchases": []
-    }
-  ]
-}
+${JSON.stringify(V3_SCHEMA_EXAMPLE_OBJECT, null, 2)}
 
 Empieza haciéndome el primer bloque de preguntas.`;
 
@@ -97,7 +166,7 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
 
   if (!isOpen) return null;
 
-  const templateJson = JSON.stringify(INITIAL_FINANCIAL_STATE, null, 2);
+  const templateJson = JSON.stringify(V3_SCHEMA_EXAMPLE_OBJECT, null, 2);
   const validation = pastedJson.trim() ? validateFinancialJson(pastedJson) : null;
 
   const handleCopyPrompt = () => {

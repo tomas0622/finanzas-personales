@@ -1,4 +1,4 @@
-export type PaymentMethod = 'CASH' | 'NU';
+export type PaymentMethod = 'CASH' | 'CREDIT' | 'NU';
 export type ExpenseCategory = 'vivienda' | 'transporte' | 'servicios' | 'personal' | 'otros';
 export type BankId = 'nu' | 'bancolombia' | 'davivienda' | 'rappicard' | 'lulo' | 'bogota' | 'custom';
 
