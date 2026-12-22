@@ -1,4 +1,5 @@
 export type PaymentMethod = 'CASH' | 'CREDIT' | 'NU';
+export type PaymentFrequency = 'MONTHLY' | 'BIWEEKLY';
 export type ExpenseCategory = 'vivienda' | 'transporte' | 'servicios' | 'personal' | 'otros';
 export type BankId = 'nu' | 'bancolombia' | 'davivienda' | 'rappicard' | 'lulo' | 'bogota' | 'custom';
 
@@ -24,6 +25,7 @@ export interface FixedExpense {
   isActive: boolean;
   isPaid: boolean;
   paymentMethod: PaymentMethod;
+  frequency?: PaymentFrequency;
   category?: ExpenseCategory;
 }
 
@@ -120,6 +122,7 @@ export interface CustomDebtItem {
   id: string;
   name: string;
   monthlyQuota: number;
+  frequency?: PaymentFrequency;
   remainingBalance: number;
   extraPaymentThisMonth: number;
   isPriority?: boolean;

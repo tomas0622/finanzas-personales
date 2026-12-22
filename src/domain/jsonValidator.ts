@@ -114,6 +114,13 @@ export function validateFinancialJson(rawInput: string): JsonValidationResult {
   }
 
   const parsed = result.data;
+  const cardsPurchasesCount = Array.isArray(parsed.cards)
+    ? parsed.cards.reduce<number>((sum, c) => {
+        const cardObj = c as { purchases?: unknown[] } | null;
+        return sum + (Array.isArray(cardObj?.purchases) ? cardObj.purchases.length : 0);
+      }, 0)
+    : 0;
+  const legacyPurchasesCount = Array.isArray(parsed.nuCreditPurchases) ? parsed.nuCreditPurchases.length : 0;
 
   return {
     isValid: true,
@@ -122,7 +129,7 @@ export function validateFinancialJson(rawInput: string): JsonValidationResult {
       appTitle: typeof parsed.appTitle === 'string' && parsed.appTitle.trim() ? parsed.appTitle.trim() : 'MI FINANZA',
       salary: parsed.incomes.salary,
       fixedCount: parsed.fixedExpenses.length,
-      nuPurchasesCount: Array.isArray(parsed.nuCreditPurchases) ? parsed.nuCreditPurchases.length : 0,
+      nuPurchasesCount: cardsPurchasesCount > 0 ? cardsPurchasesCount : legacyPurchasesCount,
     },
   };
 }

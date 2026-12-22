@@ -1,5 +1,9 @@
 import { FinancialState, CreditCardAccount, CustomDebtItem } from '@/types/finance';
 
+export function getMonthlyEquivalent(amount: number, frequency?: 'MONTHLY' | 'BIWEEKLY'): number {
+  return frequency === 'BIWEEKLY' ? amount * 2 : amount;
+}
+
 export function getConsolidatedDebts(state: FinancialState): CustomDebtItem[] {
   if (state.customDebts !== undefined) {
     return state.customDebts;
@@ -188,15 +192,15 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
   // Ingresos Noviembre: Salario + Ahorro + Extras + Apple Pay
   const totalIncome = incomes.salary + incomes.savingsNov + incomes.extras + (incomes.applePayIngresos || 0);
 
-  // Gastos Fijos Activos (Subtotal $1.301.500 si todos los activos están encendidos)
+  // Gastos Fijos Activos (multiplica x2 si es quincenal)
   const activeFixedExpenses = fixedExpenses
     .filter((f) => f.isActive)
-    .reduce((acc, f) => acc + f.amount, 0);
+    .reduce((acc, f) => acc + getMonthlyEquivalent(f.amount, f.frequency), 0);
 
   // Cuotas y Deudas Estructurales (dinámicas o heredadas)
   const activeDebts = getConsolidatedDebts(state).filter((d) => d.isActive);
   const cuotasAndDebtsTotal = activeDebts.reduce(
-    (sum, d) => sum + (d.monthlyQuota || 0) + (d.extraPaymentThisMonth || 0),
+    (sum, d) => sum + getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency) + (d.extraPaymentThisMonth || 0),
     0
   );
 
@@ -285,15 +289,15 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
   const extraSavingsAdded = incomes.savingsDic || 0;
   const totalIncome = baseIncome + extraSavingsAdded;
 
-  // Gastos Fijos Diciembre
+  // Gastos Fijos Mes Siguiente (multiplica x2 si es quincenal)
   const fixedExpensesDic = fixedExpenses
     .filter((f) => f.isActive)
-    .reduce((acc, f) => acc + f.amount, 0);
+    .reduce((acc, f) => acc + getMonthlyEquivalent(f.amount, f.frequency), 0);
 
-  // Cuotas y Deudas Estructurales Mes Siguiente (solo cuotas mensuales activas, sin abono extra único)
+  // Cuotas y Deudas Estructurales Mes Siguiente (solo cuotas activas, sin abono extra único)
   const cuotasAndDebts = getConsolidatedDebts(state)
     .filter((d) => d.isActive)
-    .reduce((sum, d) => sum + (d.monthlyQuota || 0), 0);
+    .reduce((sum, d) => sum + getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency), 0);
 
   const isEffectivelyBlank =
     Boolean(state.isBlankStart) ||

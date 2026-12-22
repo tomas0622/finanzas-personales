@@ -47,6 +47,7 @@ const V3_SCHEMA_EXAMPLE_OBJECT = {
       isActive: true,
       isPaid: false,
       paymentMethod: 'CASH',
+      frequency: 'MONTHLY',
       category: 'vivienda',
     },
     {
@@ -56,6 +57,7 @@ const V3_SCHEMA_EXAMPLE_OBJECT = {
       isActive: true,
       isPaid: false,
       paymentMethod: 'CREDIT',
+      frequency: 'MONTHLY',
       category: 'servicios',
     },
   ],
@@ -87,6 +89,7 @@ const V3_SCHEMA_EXAMPLE_OBJECT = {
       id: 'debt-1',
       name: 'Crédito / Cuota',
       monthlyQuota: 224000,
+      frequency: 'MONTHLY',
       remainingBalance: 2000000,
       extraPaymentThisMonth: 0,
       isPriority: true,
@@ -141,8 +144,8 @@ const AI_BUILDER_PROMPT = `Actúa como un asistente financiero amigable y precis
 Por favor hazme las preguntas necesarias de forma ordenada y sencilla (agrupadas en 3 o 4 bloques cortos):
 1. Nombre para mi panel (ej. "MI FINANZA"), mes actual (ej. "Diciembre 2026") y cuánto dinero libre mínimo quiero dejar cada mes en mi bolsillo personal (por defecto 800000).
 2. Mis ingresos del mes actual ("salary", "savingsNov", "extras") y lo proyectado para el próximo mes ("primaDic", "savingsDic").
-3. Mis gastos fijos mensuales (arriendo, transporte, celular, suscripciones), cuánto cuesta cada uno, si está activo y si lo pago por Débito ("CASH") o con Tarjeta de Crédito ("CREDIT").
-4. Mis deudas/cuotas activas ("customDebts"), TODAS mis tarjetas de crédito de cualquier banco ("cards" con sus "statements" y "purchases" diferidas; o [] si no tengo tarjetas) y mis eventos puntuales del mes actual ("startMonth": "CURRENT") o próximo ("startMonth": "NEXT") en "customSpecialExpenses".
+3. Mis gastos fijos ("fixedExpenses"): nombre, monto, si está activo, si lo pago por Débito ("CASH") o con Tarjeta de Crédito ("CREDIT"), y su frecuencia ("MONTHLY" si es mensual o "BIWEEKLY" si es quincenal — en "BIWEEKLY" la app multiplica el monto x2 al mes).
+4. Mis deudas/cuotas activas ("customDebts", también con "frequency": "MONTHLY" o "BIWEEKLY"), TODAS mis tarjetas de crédito de cualquier banco ("cards" con sus "statements" y "purchases" diferidas; o [] si no tengo tarjetas) y mis eventos puntuales del mes actual ("startMonth": "CURRENT") o próximo ("startMonth": "NEXT") en "customSpecialExpenses".
 
 Reglas estrictas para el JSON final que me entregarás cuando responda tus preguntas:
 - Todos los montos deben ser números enteros en pesos sin puntos, comas ni signo $ (ejemplo: 3500000).

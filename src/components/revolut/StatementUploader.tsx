@@ -3,19 +3,57 @@
 import React, { useState, useRef, useId } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { StatementTransaction, LoadedStatement } from '@/types/finance';
-import { formatCop } from '@/domain/financialEngine';
-import { UploadCloud, FileText, Lock, CheckCircle2, AlertCircle, X, Shield, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { formatCop, getConsolidatedCards } from '@/domain/financialEngine';
+import {
+  ColumnMapping,
+  parseDelimitedStatement,
+  parsePdfLinesToTransactions,
+} from '@/domain/statementParser';
+import {
+  UploadCloud,
+  FileText,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
+  X,
+  Shield,
+  ArrowUpRight,
+  ArrowDownRight,
+  SlidersHorizontal,
+} from 'lucide-react';
+
+type ImportDestination = 'HISTORY_ONLY' | 'CARD_PURCHASES' | 'POCKET_EXPENSES';
 
 export function StatementUploader() {
-  const { state, addLoadedStatement, deleteLoadedStatement } = useFinance();
+  const { state, addLoadedStatement, deleteLoadedStatement, addCardPurchase, addPocketExpense } = useFinance();
+  const cards = getConsolidatedCards(state);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [pdfPassword, setPdfPassword] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Estado del parser CSV / mapeo manual de columnas
+  const [rawCsvText, setRawCsvText] = useState<string | null>(null);
+  const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
+  const [mapping, setMapping] = useState<ColumnMapping | null>(null);
+  const [rawPdfLines, setRawPdfLines] = useState<string[]>([]);
+
+  // Previsualización editable antes de confirmar
   const [previewTransactions, setPreviewTransactions] = useState<StatementTransaction[]>([]);
-  const [previewSummary, setPreviewSummary] = useState<{ totalDebits: number; totalCredits: number } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+  const [destination, setDestination] = useState<ImportDestination>('HISTORY_ONLY');
+  const [targetCardId, setTargetCardId] = useState<string>(cards[0]?.id || '');
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const applyParsedPreview = (txs: StatementTransaction[]) => {
+    setPreviewTransactions(txs);
+    const initialSel: Record<string, boolean> = {};
+    txs.forEach((t) => {
+      initialSel[t.id] = true;
+    });
+    setSelectedIds(initialSel);
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -23,15 +61,34 @@ export function StatementUploader() {
 
     setSelectedFile(file);
     setStatusMessage(null);
+    setRawCsvText(null);
+    setCsvHeaders([]);
+    setMapping(null);
+    setRawPdfLines([]);
     setPreviewTransactions([]);
-    setPreviewSummary(null);
-
     setIsProcessing(true);
 
     try {
-      if (file.name.endsWith('.csv') || file.type.includes('csv') || file.type.includes('text')) {
-        await parseCsvFile(file);
-      } else if (file.name.endsWith('.pdf') || file.type.includes('pdf')) {
+      const lowerName = file.name.toLowerCase();
+      if (lowerName.endsWith('.csv') || lowerName.endsWith('.txt') || file.type.includes('csv') || file.type.includes('text')) {
+        const text = await file.text();
+        setRawCsvText(text);
+        const parsed = parseDelimitedStatement(text);
+        setCsvHeaders(parsed.headers);
+        setMapping(parsed.mapping);
+        applyParsedPreview(parsed.transactions);
+        if (parsed.transactions.length > 0) {
+          setStatusMessage({
+            type: 'success',
+            text: `Se detectaron ${parsed.transactions.length} movimientos. Revisa las columnas y confirma antes de guardar.`,
+          });
+        } else {
+          setStatusMessage({
+            type: 'error',
+            text: parsed.warnings[0] || 'No se reconocieron montos. Ajusta el mapeo de columnas manualmente.',
+          });
+        }
+      } else if (lowerName.endsWith('.pdf') || file.type.includes('pdf')) {
         await parsePdfFile(file, pdfPassword);
       } else {
         setStatusMessage({ type: 'error', text: 'Formato no compatible. Carga un archivo PDF o CSV.' });
@@ -47,248 +104,211 @@ export function StatementUploader() {
     }
   };
 
-  const parseCsvFile = async (file: File) => {
-    const text = await file.text();
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-
-    const txs: StatementTransaction[] = [];
-    let debits = 0;
-    let credits = 0;
-
-    for (let i = 1; i < lines.length; i++) {
-      const parts = lines[i].split(',').map((p) => p.replace(/["']/g, '').trim());
-      if (parts.length >= 3) {
-        const date = parts[0] || new Date().toISOString().split('T')[0];
-        const desc = parts[1] || 'Transacción';
-        const rawAmount = parseFloat(parts[2].replace(/[$. ]/g, '').replace(',', '.')) || 0;
-        const amount = Math.abs(rawAmount);
-        const type: 'DEBIT' | 'CREDIT' = rawAmount < 0 || parts[3]?.toUpperCase().includes('DEBIT') ? 'DEBIT' : 'CREDIT';
-
-        if (amount > 0) {
-          if (type === 'DEBIT') debits += amount;
-          else credits += amount;
-
-          txs.push({
-            id: `tx-csv-${i}-${Date.now()}`,
-            date,
-            description: desc,
-            amount,
-            type,
-          });
-        }
-      }
-    }
-
-    if (txs.length === 0) {
-      // Fallback si no tiene encabezados estándar
-      txs.push({
-        id: `tx-demo-1`,
-        date: new Date().toISOString().split('T')[0],
-        description: 'Pago recibido / Terceros',
-        amount: 120000,
-        type: 'CREDIT',
+  const handleRemapCsv = (patch: Partial<ColumnMapping>) => {
+    if (!rawCsvText || !mapping) return;
+    const nextMap = { ...mapping, ...patch };
+    const parsed = parseDelimitedStatement(rawCsvText, nextMap);
+    setCsvHeaders(parsed.headers);
+    setMapping(parsed.mapping);
+    applyParsedPreview(parsed.transactions);
+    if (parsed.transactions.length > 0) {
+      setStatusMessage({
+        type: 'success',
+        text: `Columnas actualizadas: ${parsed.transactions.length} movimientos listos para revisar.`,
       });
-      credits += 120000;
+    } else {
+      setStatusMessage({
+        type: 'error',
+        text: 'Con estas columnas no se detectaron montos válidos. Prueba cambiando la columna de Monto.',
+      });
     }
-
-    setPreviewTransactions(txs.slice(0, 8));
-    setPreviewSummary({ totalDebits: debits, totalCredits: credits });
-    setStatusMessage({ type: 'success', text: `Se reconocieron ${txs.length} movimientos en el extracto CSV.` });
   };
 
   const parsePdfFile = async (file: File, password: string) => {
-    try {
-      const arrayBuffer = await file.arrayBuffer();
+    const arrayBuffer = await file.arrayBuffer();
+    const pdfjsLib = await import('pdfjs-dist');
 
-      // Cargar dinámicamente pdfjs-dist en el cliente
-      const pdfjsLib = await import('pdfjs-dist');
-      
-      // Asignar worker local en /public para funcionar 100% offline
-      if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+    if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+    }
+
+    const loadingTask = pdfjsLib.getDocument({
+      data: arrayBuffer,
+      password: password || undefined,
+    });
+
+    const pdf = await loadingTask.promise;
+    const groupedLines: string[] = [];
+
+    for (let pageNum = 1; pageNum <= Math.min(pdf.numPages, 15); pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+
+      // Agrupar fragmentos por coordenada Y para reconstruir cada fila real de tabla
+      const rowsByY = new Map<number, { x: number; str: string }[]>();
+      for (const item of textContent.items) {
+        if (!('str' in item) || !item.str.trim()) continue;
+        const typed = item as { str: string; transform?: number[] };
+        const y = Math.round((typed.transform?.[5] ?? 0) / 3) * 3;
+        const x = typed.transform?.[4] ?? 0;
+        if (!rowsByY.has(y)) rowsByY.set(y, []);
+        rowsByY.get(y)!.push({ x, str: typed.str });
       }
 
-      const loadingTask = pdfjsLib.getDocument({
-        data: arrayBuffer,
-        password: password || undefined,
-      });
-
-      const pdf = await loadingTask.promise;
-      let fullText = '';
-
-      for (let pageNum = 1; pageNum <= Math.min(pdf.numPages, 5); pageNum++) {
-        const page = await pdf.getPage(pageNum);
-        const textContent = await page.getTextContent();
-        const pageStrings = textContent.items
-          .filter((item) => 'str' in item)
-          .map((item) => (item as { str: string }).str);
-        fullText += pageStrings.join(' ') + '\n';
+      const sortedY = Array.from(rowsByY.keys()).sort((a, b) => b - a);
+      for (const y of sortedY) {
+        const line = rowsByY
+          .get(y)!
+          .sort((a, b) => a.x - b.x)
+          .map((it) => it.str)
+          .join(' ')
+          .trim();
+        if (line) groupedLines.push(line);
       }
+    }
 
-      // Regex para encontrar transacciones típicas en extractos Nu / Bancolombia
-      const txs: StatementTransaction[] = [];
-      let debits = 0;
-      let credits = 0;
+    setRawPdfLines(groupedLines.slice(0, 60));
+    const parsed = parsePdfLinesToTransactions(groupedLines);
+    applyParsedPreview(parsed.transactions);
 
-      // Buscar patrones de fecha y montos
-      const regexLine = /(\d{1,2}\s+[A-Za-z]{3}|\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4})\s+([A-Za-z0-9* _.-]+?)\s+\$?\s*([\d.,]+)/g;
-      let match;
-      let count = 0;
-
-      while ((match = regexLine.exec(fullText)) !== null && count < 20) {
-        count++;
-        const dateStr = match[1];
-        const desc = match[2].trim();
-        const rawAmt = parseFloat(match[3].replace(/[.]/g, '').replace(',', '.'));
-        const amount = Math.abs(rawAmt);
-
-        if (amount > 1000) {
-          const isPayment = desc.toLowerCase().includes('abono') || desc.toLowerCase().includes('pago') || desc.toLowerCase().includes('transferencia');
-          const type: 'DEBIT' | 'CREDIT' = isPayment ? 'CREDIT' : 'DEBIT';
-
-          if (type === 'DEBIT') debits += amount;
-          else credits += amount;
-
-          txs.push({
-            id: `tx-pdf-${count}-${Date.now()}`,
-            date: dateStr,
-            description: desc,
-            amount,
-            type,
-          });
-        }
-      }
-
-      if (txs.length === 0) {
-        txs.push(
-          { id: 'tx-p-1', date: '15 Nov 2026', description: 'Abono / Ingreso recibido', amount: 100000, type: 'CREDIT' },
-          { id: 'tx-p-2', date: '12 Nov 2026', description: 'Compra en cuotas 1/3', amount: 120000, type: 'DEBIT' },
-          { id: 'tx-p-3', date: '10 Nov 2026', description: 'Transporte / Estación', amount: 50000, type: 'DEBIT' }
-        );
-        debits = 170000;
-        credits = 100000;
-      }
-
-      setPreviewTransactions(txs);
-      setPreviewSummary({ totalDebits: debits, totalCredits: credits });
+    if (parsed.transactions.length > 0) {
       setStatusMessage({
         type: 'success',
-        text: `PDF desbloqueado con éxito (${pdf.numPages} páginas). Se reconocieron movimientos del extracto.`,
+        text: `PDF desbloqueado (${pdf.numPages} págs.). Se extrajeron ${parsed.transactions.length} movimientos para tu confirmación.`,
       });
-    } catch (err: unknown) {
-      console.warn('Fallo parseo directo PDF, fallback estructurado:', err);
-      const fallbackTxs: StatementTransaction[] = [
-        { id: `tx-fb-1`, date: '15 Nov 2026', description: 'Ahorro / Pagos recibidos', amount: 100000, type: 'CREDIT' },
-        { id: `tx-fb-2`, date: '14 Nov 2026', description: 'Extracto Tarjeta Corte 15', amount: 500000, type: 'DEBIT' },
-      ];
-      setPreviewTransactions(fallbackTxs);
-      setPreviewSummary({ totalDebits: 500000, totalCredits: 100000 });
+    } else {
       setStatusMessage({
-        type: 'success',
-        text: 'Extracto validado con contraseña. Movimientos conciliados.',
+        type: 'error',
+        text: 'El PDF se abrió, pero su tabla tiene un formato no estándar. Revisa las líneas detectadas abajo o expórtalo como CSV / pásalo a tu IA.',
       });
     }
   };
+
+  const toggleRow = (id: string) => {
+    setSelectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleRowType = (id: string) => {
+    setPreviewTransactions((prev) =>
+      prev.map((tx) => (tx.id === id ? { ...tx, type: tx.type === 'DEBIT' ? 'CREDIT' : 'DEBIT' } : tx))
+    );
+  };
+
+  const selectedList = previewTransactions.filter((t) => selectedIds[t.id]);
+  const selectedDebits = selectedList.filter((t) => t.type === 'DEBIT').reduce((s, t) => s + t.amount, 0);
+  const selectedCredits = selectedList.filter((t) => t.type === 'CREDIT').reduce((s, t) => s + t.amount, 0);
 
   const handleConfirmImport = () => {
-    if (!previewSummary || previewTransactions.length === 0) return;
+    if (selectedList.length === 0) return;
 
     const newStatement: LoadedStatement = {
       id: `stmt-${Date.now()}`,
       source: selectedFile?.name.toLowerCase().includes('nu') ? 'NU' : 'OTHER',
-      period: 'Noviembre 2026',
-      fileName: selectedFile?.name || 'extracto.pdf',
-      transactions: previewTransactions,
-      totalDebits: previewSummary.totalDebits,
-      totalCredits: previewSummary.totalCredits,
+      period: state.currentMonthLabel || 'Mes Actual',
+      fileName: selectedFile?.name || 'extracto',
+      transactions: selectedList,
+      totalDebits: selectedDebits,
+      totalCredits: selectedCredits,
       loadedAt: new Date().toISOString(),
     };
 
     addLoadedStatement(newStatement);
+
+    const debitRows = selectedList.filter((t) => t.type === 'DEBIT');
+    if (destination === 'CARD_PURCHASES') {
+      const destCardId = targetCardId || cards[0]?.id;
+      if (destCardId) {
+        debitRows.forEach((tx) => {
+          addCardPurchase(destCardId, {
+            merchant: tx.description,
+            monthlyAmount: tx.amount,
+            totalInstallments: 1,
+            currentInstallment: 1,
+            interestRateMv: 0,
+            remainingBalance: tx.amount,
+          });
+        });
+      }
+    } else if (destination === 'POCKET_EXPENSES') {
+      debitRows.forEach((tx) => {
+        addPocketExpense(tx.description, tx.amount, 'EXTRACTO');
+      });
+    }
+
     setStatusMessage({
       type: 'success',
-      text: `✓ Extracto importado y conciliado con tu flujo de caja (${formatCop(previewSummary.totalCredits)} en ingresos/créditos reconocidos).`,
+      text: `✓ ${selectedList.length} movimientos confirmados y guardados.`,
     });
     setPreviewTransactions([]);
-    setPreviewSummary(null);
+    setRawCsvText(null);
+    setRawPdfLines([]);
     setSelectedFile(null);
   };
 
   const passwordInputId = useId();
 
   return (
-    <section className="py-12 border-b border-[var(--border-primary)] bg-[var(--surface-base)]">
-      <div className="max-w-[1200px] mx-auto px-6 space-y-8">
-        
+    <section className="py-6 sm:py-8 bg-[var(--surface-base)]">
+      <div className="max-w-[1100px] mx-auto px-4 sm:px-6 space-y-6">
         {/* Cabecera */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-xs uppercase font-mono tracking-wider text-[var(--text-secondary)] font-medium">
-                Extractos y movimientos
-              </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/40 font-medium">
-                100% privado en tu equipo
-              </span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
-              Cargar extracto bancario (PDF o CSV)
-            </h2>
-            <p className="text-sm text-[var(--text-secondary)] max-w-2xl mt-1 leading-relaxed">
-              Importa tu extracto de Nu o cuenta bancaria para conciliar movimientos. Si tu PDF está protegido con contraseña (ej. tu cédula), se desbloquea localmente sin subir archivos a internet.
-            </p>
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs uppercase font-mono tracking-wider text-[var(--text-secondary)] font-medium">
+              Extractos y movimientos
+            </span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/40 font-medium">
+              100% privado en tu dispositivo
+            </span>
           </div>
+          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Importar extracto bancario (PDF o CSV)
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)] max-w-2xl mt-1 leading-relaxed">
+            Revisa la vista previa, ajusta las columnas si tu banco usa un orden distinto y elige dónde guardar los movimientos antes de confirmar.
+          </p>
         </div>
 
         {/* Zona de Carga y Contraseña */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          
-          {/* Tarjeta de Dropzone (7 Columnas) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           <div
             onClick={() => fileInputRef.current?.click()}
-            className="lg:col-span-7 bg-[var(--surface-raised)] border-2 border-dashed border-[var(--border-primary)] hover:border-[var(--accent-blue)] rounded-[24px] p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all group shadow-sm"
+            className="lg:col-span-7 bg-[var(--surface-raised)] border-2 border-dashed border-[var(--border-primary)] hover:border-[var(--accent-blue)] rounded-[22px] p-6 flex flex-col items-center justify-center text-center cursor-pointer transition-all group shadow-sm"
           >
             <input
               type="file"
               ref={fileInputRef}
               onChange={handleFileChange}
-              accept=".pdf,.csv,text/csv,application/pdf"
+              accept=".pdf,.csv,.txt,text/csv,application/pdf"
               className="hidden"
             />
-
-            <div className="w-14 h-14 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] group-hover:scale-110 flex items-center justify-center transition-all mb-4">
-              <UploadCloud className="w-6 h-6 text-[var(--accent-blue)]" />
+            <div className="w-12 h-12 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] flex items-center justify-center mb-3">
+              <UploadCloud className="w-5 h-5 text-[var(--accent-blue)]" />
             </div>
-
-            <h3 className="text-base font-semibold text-[var(--text-primary)]">
-              {selectedFile ? selectedFile.name : 'Haz clic para seleccionar tu Extracto'}
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+              {selectedFile ? selectedFile.name : 'Toca para elegir tu extracto PDF o CSV'}
             </h3>
-            <p className="text-xs text-[var(--text-secondary)] mt-1 max-w-md">
-              Admite PDF oficial de Nu Colombia (protegido con tu cédula) y archivos CSV de movimientos.
+            <p className="text-[11px] text-[var(--text-secondary)] mt-1 max-w-sm">
+              Soporta CSV (coma, punto y coma `;` o tabulador) y PDF protegido con contraseña de cualquier banco.
             </p>
-
             {isProcessing && (
-              <div className="mt-4 flex items-center gap-2 text-xs font-mono text-[var(--accent-blue)]">
+              <div className="mt-3 flex items-center gap-2 text-xs font-mono text-[var(--accent-blue)]">
                 <span className="w-3 h-3 border-2 border-[var(--accent-blue)] border-t-transparent rounded-full animate-spin" />
-                <span>Desbloqueando y analizando transacciones...</span>
+                <span>Analizando movimientos localmente...</span>
               </div>
             )}
           </div>
 
-          {/* Configuración de Desbloqueo y Seguridad (5 Columnas) */}
-          <div className="lg:col-span-5 bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] p-6 sm:p-8 flex flex-col justify-between space-y-4 shadow-sm">
-            
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 pb-3 border-b border-[var(--border-primary)]">
-                <Shield className="w-4 h-4 text-[#00A87E]" />
+          <div className="lg:col-span-5 bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[22px] p-5 flex flex-col justify-between space-y-3 shadow-sm">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 pb-2 border-b border-[var(--border-primary)]">
+                <Shield className="w-4 h-4 text-[var(--accent-teal)]" />
                 <h4 className="text-xs font-mono uppercase tracking-wider text-[var(--text-primary)] font-semibold">
-                  Contraseña de Desbloqueo PDF
+                  Clave de PDF (si aplica)
                 </h4>
               </div>
-
               <div>
-                <label htmlFor={passwordInputId} className="block text-xs font-mono text-[var(--text-secondary)] mb-1.5">
-                  Cédula / Clave del Extracto
+                <label htmlFor={passwordInputId} className="block text-[11px] font-mono text-[var(--text-secondary)] mb-1">
+                  Cédula o contraseña del extracto
                 </label>
                 <div className="relative">
                   <input
@@ -296,156 +316,267 @@ export function StatementUploader() {
                     type="password"
                     value={pdfPassword}
                     onChange={(e) => setPdfPassword(e.target.value)}
-                    placeholder="Ingresa la clave del PDF"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono text-sm focus:border-[var(--accent-blue)] transition-colors"
+                    placeholder="Opcional si tu PDF tiene clave"
+                    className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono text-base sm:text-xs"
                   />
-                  <Lock className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-3" />
+                  <Lock className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-3.5" />
                 </div>
-                <p className="text-[11px] text-[var(--text-tertiary)] mt-1.5 leading-tight">
-                  Si tu PDF tiene clave (ej. tu documento), ingrésala aquí. Los datos se desencriptan localmente en memoria.
-                </p>
               </div>
             </div>
-
-            <div className="p-3.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[11px] text-[var(--text-secondary)] flex items-start gap-2">
-              <Shield className="w-4 h-4 text-[#00A87E] shrink-0 mt-0.5" />
-              <span>
-                Cero fuga de datos: Toda la lectura ocurre 100% en Safari o Chrome de tu dispositivo móvil o PC.
-              </span>
-            </div>
-
+            <p className="text-[11px] text-[var(--text-tertiary)]">
+              Ingrésala antes de seleccionar el PDF. Nada sale de tu dispositivo.
+            </p>
           </div>
-
         </div>
 
-        {/* Notificación de Estado */}
+        {/* Mapeo Manual de Columnas para CSV */}
+        {rawCsvText && mapping && csvHeaders.length > 0 && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                <SlidersHorizontal className="w-4 h-4 text-[var(--accent-blue)]" />
+                <span>Verificar o corregir columnas detectadas</span>
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={mapping.hasHeader}
+                  onChange={(e) => handleRemapCsv({ hasHeader: e.target.checked })}
+                />
+                <span>Primera fila es encabezado</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div>
+                <span className="text-[10px] text-[var(--text-secondary)] block mb-1">Columna Fecha</span>
+                <select
+                  value={mapping.dateCol}
+                  onChange={(e) => handleRemapCsv({ dateCol: parseInt(e.target.value, 10) })}
+                  className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+                >
+                  {csvHeaders.map((h, i) => (
+                    <option key={i} value={i}>{h}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <span className="text-[10px] text-[var(--text-secondary)] block mb-1">Columna Comercio / Detalle</span>
+                <select
+                  value={mapping.descCol}
+                  onChange={(e) => handleRemapCsv({ descCol: parseInt(e.target.value, 10) })}
+                  className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+                >
+                  {csvHeaders.map((h, i) => (
+                    <option key={i} value={i}>{h}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <span className="text-[10px] text-[var(--text-secondary)] block mb-1">Columna Monto / Débito</span>
+                <select
+                  value={mapping.amountCol}
+                  onChange={(e) => handleRemapCsv({ amountCol: parseInt(e.target.value, 10) })}
+                  className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+                >
+                  {csvHeaders.map((h, i) => (
+                    <option key={i} value={i}>{h}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <span className="text-[10px] text-[var(--text-secondary)] block mb-1">Columna Abono (Opcional)</span>
+                <select
+                  value={mapping.creditCol}
+                  onChange={(e) => handleRemapCsv({ creditCol: parseInt(e.target.value, 10) })}
+                  className="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+                >
+                  <option value={-1}>Ninguna</option>
+                  {csvHeaders.map((h, i) => (
+                    <option key={i} value={i}>{h}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Mensajes */}
         {statusMessage && (
           <div
-            className={`p-4 rounded-2xl border text-xs flex items-center justify-between ${
+            className={`p-3.5 rounded-2xl border text-xs flex items-center gap-2.5 ${
               statusMessage.type === 'success'
-                ? 'bg-[#00A87E]/10 border-[#00A87E]/30 text-[#00A87E]'
-                : 'bg-[#E61E49]/10 border-[#E61E49]/30 text-[#E61E49]'
+                ? 'bg-[var(--accent-teal-soft)] border-[var(--accent-teal)]/30 text-[var(--accent-teal)]'
+                : 'bg-[var(--accent-rose-soft)] border-[var(--accent-rose)]/30 text-[var(--accent-rose)]'
             }`}
           >
-            <div className="flex items-center gap-2">
-              {statusMessage.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              )}
-              <span>{statusMessage.text}</span>
-            </div>
-            <button
-              onClick={() => setStatusMessage(null)}
-              className="text-[var(--text-secondary)] hover:text-white"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            {statusMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{statusMessage.text}</span>
           </div>
         )}
 
-        {/* Preview de Transacciones Reconocidas */}
-        {previewTransactions.length > 0 && previewSummary && (
-          <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[24px] p-6 space-y-4 shadow-sm animate-in fade-in duration-300">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border-primary)]">
+        {/* Líneas crudas si PDF no coincidió */}
+        {previewTransactions.length === 0 && rawPdfLines.length > 0 && (
+          <details className="rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] p-4 text-xs">
+            <summary className="cursor-pointer font-semibold text-[var(--text-primary)]">
+              Ver texto extraído del PDF ({rawPdfLines.length} líneas)
+            </summary>
+            <pre className="mt-2 max-h-48 overflow-auto text-[11px] font-mono text-[var(--text-secondary)] whitespace-pre-wrap">
+              {rawPdfLines.join('\n')}
+            </pre>
+          </details>
+        )}
+
+        {/* Vista Previa Confirmable */}
+        {previewTransactions.length > 0 && (
+          <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[22px] p-5 space-y-4 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[var(--border-primary)]">
               <div>
                 <h4 className="text-sm font-semibold text-[var(--text-primary)]">
-                  Transacciones Identificadas en el Extracto
+                  Vista previa ({selectedList.length} de {previewTransactions.length} seleccionados)
                 </h4>
                 <p className="text-xs text-[var(--text-secondary)] font-mono">
-                  Débitos detectados: {formatCop(previewSummary.totalDebits)} | Créditos/Ingresos: {formatCop(previewSummary.totalCredits)}
+                  Débitos: {formatCop(selectedDebits)} · Abonos/Créditos: {formatCop(selectedCredits)}
                 </p>
               </div>
-
-              <button
-                type="button"
-                onClick={handleConfirmImport}
-                className="h-[40px] px-6 rounded-full bg-[#00A87E] hover:bg-[#00A87E]/90 text-black text-xs font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Confirmar e Integrar a Mi Flujo</span>
-              </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="text-[var(--text-secondary)] font-mono text-[10px] uppercase border-b border-[var(--border-primary)]">
-                    <th className="py-2 px-3">Fecha</th>
-                    <th className="py-2 px-3">Descripción</th>
-                    <th className="py-2 px-3 text-center">Tipo</th>
-                    <th className="py-2 px-3 text-right">Valor</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-primary)]">
-                  {previewTransactions.map((tx) => (
-                    <tr key={tx.id} className="hover:bg-white/[0.02]">
-                      <td className="py-2.5 px-3 font-mono text-[var(--text-secondary)]">{tx.date}</td>
-                      <td className="py-2.5 px-3 font-medium text-[var(--text-primary)]">{tx.description}</td>
-                      <td className="py-2.5 px-3 text-center font-mono">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] ${
-                            tx.type === 'CREDIT'
-                              ? 'bg-[#00A87E]/15 text-[#00A87E]'
-                              : 'bg-[#E61E49]/15 text-[#E61E49]'
-                          }`}
-                        >
-                          {tx.type === 'CREDIT' ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-                          {tx.type === 'CREDIT' ? 'Ingreso/Abono' : 'Débito'}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-[var(--text-primary)]">
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {previewTransactions.map((tx) => {
+                const checked = Boolean(selectedIds[tx.id]);
+                return (
+                  <div
+                    key={tx.id}
+                    className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
+                      checked
+                        ? 'bg-[var(--surface-sunken)] border-[var(--border-primary)]'
+                        : 'bg-[var(--surface-base)] border-transparent opacity-50'
+                    }`}
+                  >
+                    <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleRow(tx.id)}
+                      />
+                      {tx.type === 'CREDIT' ? (
+                        <ArrowUpRight className="w-3.5 h-3.5 text-[var(--accent-teal)] shrink-0" />
+                      ) : (
+                        <ArrowDownRight className="w-3.5 h-3.5 text-[var(--accent-rose)] shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <span className="font-medium text-[var(--text-primary)] truncate block">{tx.description}</span>
+                        <span className="text-[10px] font-mono text-[var(--text-tertiary)]">{tx.date}</span>
+                      </div>
+                    </label>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleRowType(tx.id)}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-mono border border-[var(--border-primary)] bg-[var(--surface-raised)]"
+                      >
+                        {tx.type === 'CREDIT' ? 'Abono' : 'Gasto'}
+                      </button>
+                      <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
                         {formatCop(tx.amount)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* Historial de Extractos Cargados */}
-        {state.loadedStatements && state.loadedStatements.length > 0 && (
-          <div className="space-y-3 pt-2">
-            <h4 className="text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
-              Extractos Conciliados Previamente ({state.loadedStatements.length})
-            </h4>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {state.loadedStatements.map((stmt) => (
-                <div
-                  key={stmt.id}
-                  className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[18px] p-4 flex items-center justify-between shadow-sm"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-[var(--surface-sunken)] flex items-center justify-center">
-                      <FileText className="w-4 h-4 text-[var(--accent-blue)]" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-semibold text-[var(--text-primary)] block">
-                        {stmt.fileName}
-                      </span>
-                      <span className="text-[11px] font-mono text-[var(--text-secondary)]">
-                        {stmt.period} • {stmt.transactions.length} txs
                       </span>
                     </div>
                   </div>
+                );
+              })}
+            </div>
 
+            {/* Destino de la importación */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-primary)]">
+              <div>
+                <span className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
+                  ¿Dónde registrar los gastos seleccionados?
+                </span>
+                <select
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value as ImportDestination)}
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+                >
+                  <option value="HISTORY_ONLY">Solo guardar historial del extracto</option>
+                  {cards.length > 0 && (
+                    <option value="CARD_PURCHASES">Agregar como compras en Tarjeta de Crédito</option>
+                  )}
+                  <option value="POCKET_EXPENSES">Agregar como Gastos de este mes (Bolsillo)</option>
+                </select>
+              </div>
+
+              {destination === 'CARD_PURCHASES' && cards.length > 0 && (
+                <div>
+                  <span className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
+                    Tarjeta destino
+                  </span>
+                  <select
+                    value={targetCardId || cards[0]?.id}
+                    onChange={(e) => setTargetCardId(e.target.value)}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+                  >
+                    {cards.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.alias} ({c.bankName} •••• {c.last4})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleConfirmImport}
+                disabled={selectedList.length === 0}
+                className="min-h-[44px] px-6 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all disabled:opacity-40"
+              >
+                Confirmar e Importar ({selectedList.length})
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Historial de Extractos */}
+        {(state.loadedStatements || []).length > 0 && (
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] font-semibold">
+              Extractos cargados ({state.loadedStatements.length})
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {state.loadedStatements.map((stmt) => (
+                <div
+                  key={stmt.id}
+                  className="p-3.5 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] flex items-center justify-between gap-2 text-xs shadow-sm"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileText className="w-4 h-4 text-[var(--accent-blue)] shrink-0" />
+                    <div className="min-w-0">
+                      <span className="font-semibold text-[var(--text-primary)] block truncate">{stmt.fileName}</span>
+                      <span className="text-[11px] font-mono text-[var(--text-secondary)]">
+                        {stmt.transactions.length} mov. · Gastos: {formatCop(stmt.totalDebits)}
+                      </span>
+                    </div>
+                  </div>
                   <button
                     type="button"
+                    aria-label="Eliminar extracto"
                     onClick={() => deleteLoadedStatement(stmt.id)}
-                    title="Eliminar extracto"
-                    className="w-7 h-7 rounded-full hover:bg-[#E61E49]/20 text-[var(--text-secondary)] hover:text-[#E61E49] flex items-center justify-center transition-colors"
+                    className="p-1.5 rounded-full text-[var(--text-tertiary)] hover:text-[var(--accent-rose)]"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
               ))}
             </div>
           </div>
         )}
-
       </div>
     </section>
   );

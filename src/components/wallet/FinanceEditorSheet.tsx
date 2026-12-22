@@ -244,6 +244,17 @@ export function FinanceEditorSheet({
                       />
                       <button
                         type="button"
+                        onClick={() =>
+                          updateCustomDebt(debt.id, {
+                            frequency: debt.frequency === 'BIWEEKLY' ? 'MONTHLY' : 'BIWEEKLY',
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-full text-[11px] font-medium border bg-[var(--surface-raised)] text-[var(--text-secondary)] border-[var(--border-primary)]"
+                      >
+                        {debt.frequency === 'BIWEEKLY' ? 'Quincenal (×2)' : 'Mensual'}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => updateCustomDebt(debt.id, { isActive: !debt.isActive })}
                         className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
                           debt.isActive
@@ -368,7 +379,13 @@ export function FinanceEditorSheet({
                   {formatCop(
                     debtsList
                       .filter((d) => d.isActive)
-                      .reduce((sum, d) => sum + d.monthlyQuota + d.extraPaymentThisMonth, 0)
+                      .reduce(
+                        (sum, d) =>
+                          sum +
+                          (d.frequency === 'BIWEEKLY' ? d.monthlyQuota * 2 : d.monthlyQuota) +
+                          d.extraPaymentThisMonth,
+                        0
+                      )
                   )}
                 </strong>
               </span>
