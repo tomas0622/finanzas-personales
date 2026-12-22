@@ -12,14 +12,19 @@ export function MerchantRulesCard() {
   const [keyword, setKeyword] = useState('');
   const [selectedFixedId, setSelectedFixedId] = useState<string>(fixedList[0]?.id || '');
 
+  const activeFixedId = fixedList.some((f) => f.id === selectedFixedId)
+    ? selectedFixedId
+    : (fixedList[0]?.id || '');
+  const activeFixed = fixedList.find((f) => f.id === activeFixedId);
+  const filteredRules = rules.filter((r) => r.fixedExpenseId === activeFixedId);
+
   const handleAddRule = (e: React.FormEvent) => {
     e.preventDefault();
-    const targetId = selectedFixedId || fixedList[0]?.id;
-    if (!keyword.trim() || !targetId) return;
+    if (!keyword.trim() || !activeFixedId) return;
     addMerchantRule({
       keyword: keyword.trim().toLowerCase(),
       targetType: 'FIXED',
-      fixedExpenseId: targetId,
+      fixedExpenseId: activeFixedId,
     });
     setKeyword('');
   };
@@ -58,15 +63,18 @@ export function MerchantRulesCard() {
               className="min-h-[42px] px-3.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base sm:text-xs text-[var(--text-primary)]"
             />
             <select
-              value={selectedFixedId || fixedList[0]?.id}
+              value={activeFixedId}
               onChange={(e) => setSelectedFixedId(e.target.value)}
               className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
             >
-              {fixedList.map((f) => (
-                <option key={f.id} value={f.id}>
-                  Asociar a: {f.name}
-                </option>
-              ))}
+              {fixedList.map((f) => {
+                const count = rules.filter((r) => r.fixedExpenseId === f.id).length;
+                return (
+                  <option key={f.id} value={f.id}>
+                    {f.name}{count > 0 ? ` (${count})` : ''}
+                  </option>
+                );
+              })}
             </select>
             <button
               type="submit"
@@ -79,30 +87,36 @@ export function MerchantRulesCard() {
           </form>
         )}
 
-        {rules.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {rules.map((r) => {
-              const target = fixedList.find((f) => f.id === r.fixedExpenseId);
-              return (
-                <div
-                  key={r.id}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
-                >
-                  <span className="font-mono font-semibold text-[var(--accent-blue)]">&quot;{r.keyword}&quot;</span>
-                  <span className="text-[var(--text-tertiary)]">→</span>
-                  <span className="text-[var(--text-primary)] font-medium">{target?.name || 'Gasto fijo'}</span>
-                  <button
-                    type="button"
-                    aria-label={`Eliminar regla ${r.keyword}`}
-                    onClick={() => deleteMerchantRule(r.id)}
-                    className="text-[var(--text-tertiary)] hover:text-[var(--accent-rose)] ml-0.5"
+        {fixedList.length > 0 && (
+          filteredRules.length > 0 ? (
+            <div className="space-y-2 pt-1">
+              <p className="text-[11px] font-medium text-[var(--text-tertiary)]">
+                Reglas activas para <span className="text-[var(--text-primary)]">{activeFixed?.name}</span>:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {filteredRules.map((r) => (
+                  <div
+                    key={r.id}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
                   >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    <span className="font-mono font-semibold text-[var(--accent-blue)]">&quot;{r.keyword}&quot;</span>
+                    <button
+                      type="button"
+                      aria-label={`Eliminar regla ${r.keyword}`}
+                      onClick={() => deleteMerchantRule(r.id)}
+                      className="text-[var(--text-tertiary)] hover:text-[var(--accent-rose)] ml-0.5"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-[11px] text-[var(--text-tertiary)] pt-1">
+              Sin reglas configuradas para <span className="font-medium text-[var(--text-secondary)]">{activeFixed?.name}</span>.
+            </p>
+          )
         )}
       </div>
     </div>
