@@ -56,6 +56,7 @@ interface FinanceContextType {
   updateCustomDebt: (id: string, patch: Partial<CustomDebtItem>) => void;
   deleteCustomDebt: (id: string) => void;
   applySavingsToDebt: (debtId: string, amount: number) => void;
+  toggleProvisionCreditFixedInFuture: () => void;
   rolloverNewMonth: () => void;
   startFromScratch: () => void;
   toggleTheme: () => void;
@@ -628,13 +629,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     if (cleanAmount <= 0) return;
 
     setState((prev) => {
-      const availableNov = prev.incomes.savingsNov || 0;
+      // Solo usar ahorro adicional (savingsDic) o excedente libre del mes; nunca descontar savingsNov comprometido en Hoy
       const availableDic = prev.incomes.savingsDic || 0;
-      let remainingToDeduct = cleanAmount;
-
-      const nextSavingsDic = Math.max(0, availableDic - remainingToDeduct);
-      remainingToDeduct = Math.max(0, remainingToDeduct - availableDic);
-      const nextSavingsNov = Math.max(0, availableNov - remainingToDeduct);
+      const fromDic = Math.min(availableDic, cleanAmount);
+      const nextSavingsDic = Math.max(0, availableDic - fromDic);
 
       const updatedDebts = getConsolidatedDebts(prev).map((d) => {
         if (d.id !== debtId) return d;
@@ -649,12 +647,18 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         incomes: {
           ...prev.incomes,
-          savingsNov: nextSavingsNov,
           savingsDic: nextSavingsDic,
         },
         customDebts: updatedDebts,
       };
     });
+  }, []);
+
+  const toggleProvisionCreditFixedInFuture = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      provisionCreditFixedInFuture: prev.provisionCreditFixedInFuture === false ? true : false,
+    }));
   }, []);
 
   const rolloverNewMonth = useCallback(() => {
@@ -751,6 +755,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         updateCustomDebt,
         deleteCustomDebt,
         applySavingsToDebt,
+        toggleProvisionCreditFixedInFuture,
         rolloverNewMonth,
         startFromScratch,
         toggleTheme,

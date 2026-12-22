@@ -2,13 +2,21 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { getConsolidatedDebts, formatCop } from '@/domain/financialEngine';
-import { PiggyBank, ArrowRight, CheckCircle2, Plus } from 'lucide-react';
+import { calculateCurrentMonth, formatCop, getConsolidatedDebts, calculateNextMonthRadar } from '@/domain/financialEngine';
+import { PiggyBank, ArrowRight, CheckCircle2, Plus, Info } from 'lucide-react';
 
 export function SavingsManagerCard() {
-  const { state, updateIncome, updateNextMonthSavings, applySavingsToDebt } = useFinance();
+  const { state, updateNextMonthSavings, applySavingsToDebt } = useFinance();
+  const current = calculateCurrentMonth(state);
+  const radar = calculateNextMonthRadar(state);
   const debts = getConsolidatedDebts(state).filter((d) => d.isActive);
-  const totalSavings = (state.incomes.savingsNov || 0) + (state.incomes.savingsDic || 0);
+
+  // Dinero realmente disponible para abonar sin descuadrar los compromisos del mes actual:
+  // Excedente libre sobre el bolsillo (marginVsBuffer) + ahorro adicional guardado para el próximo mes (savingsDic)
+  const currentSurplus = Math.max(0, current.marginVsBuffer);
+  const extraSavingsDic = state.incomes.savingsDic || 0;
+  const realAvailableToAllocate = currentSurplus + extraSavingsDic;
+  const committedMonthSavings = state.incomes.savingsNov || 0;
 
   const [addAmount, setAddAmount] = useState('');
   const [selectedDebtId, setSelectedDebtId] = useState<string>(debts[0]?.id || '');
@@ -20,20 +28,20 @@ export function SavingsManagerCard() {
   const handleAddSavings = (val: number) => {
     const clean = Math.max(0, Math.round(val));
     if (clean <= 0) return;
-    updateNextMonthSavings((state.incomes.savingsDic || 0) + clean);
+    updateNextMonthSavings(extraSavingsDic + clean);
     setAddAmount('');
-    setFeedback(`+${formatCop(clean)} sumados a tus ahorros.`);
+    setFeedback(`+${formatCop(clean)} sumados a tu ahorro proyectado para ${radar.nextMonthName}.`);
     setTimeout(() => setFeedback(null), 2600);
   };
 
   const handlePayDebtFromSavings = (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetDebt) return;
-    const val = Math.min(totalSavings, Math.max(0, Math.round(parseFloat(payAmount) || 0)));
+    const val = Math.min(realAvailableToAllocate, Math.max(0, Math.round(parseFloat(payAmount) || 0)));
     if (val <= 0) return;
     applySavingsToDebt(targetDebt.id, val);
     setPayAmount('');
-    setFeedback(`Abonaste ${formatCop(val)} de tus ahorros a "${targetDebt.name}".`);
+    setFeedback(`Abonaste ${formatCop(val)} a "${targetDebt.name}" sin descuadrar tu mes.`);
     setTimeout(() => setFeedback(null), 3000);
   };
 
@@ -49,26 +57,35 @@ export function SavingsManagerCard() {
           </div>
           <div>
             <h3 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] tracking-tight">
-              Ahorros y Abono a Deudas
+              Excedente Libre y Abono a Deudas
             </h3>
             <p className="text-xs text-[var(--text-secondary)]">
-              Registra tus ahorros disponibles y destínalos directamente a bajar el saldo de una deuda
+              Solo muestra tu excedente real por encima del bolsillo (sin contar ahorros ya comprometidos en el mes)
             </p>
           </div>
         </div>
 
         <div className="text-left sm:text-right font-mono">
-          <span className="text-[11px] text-[var(--text-secondary)] block">Ahorros disponibles</span>
+          <span className="text-[11px] text-[var(--text-secondary)] block">Disponible real para abonar</span>
           <span className="text-xl font-bold text-[var(--accent-teal)] tabular-nums">
-            {formatCop(totalSavings)}
+            {formatCop(realAvailableToAllocate)}
           </span>
         </div>
       </div>
 
-      {/* Sumar ahorros rápidos */}
+      {committedMonthSavings > 0 && (
+        <div className="p-3 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-secondary)] text-xs text-[var(--text-secondary)] flex items-start gap-2">
+          <Info className="w-4 h-4 text-[var(--accent-blue)] shrink-0 mt-0.5" />
+          <span>
+            Tus <strong className="text-[var(--text-primary)] font-mono">{formatCop(committedMonthSavings)}</strong> de ahorro previo ya están sumados en <strong>Hoy</strong> cubriendo tarjetas y gastos del mes actual. Tu margen libre real para abonar hoy es <strong className="text-[var(--accent-teal)] font-mono">{formatCop(currentSurplus)}</strong>.
+          </span>
+        </div>
+      )}
+
+      {/* Sumar ahorros rápidos para el próximo mes */}
       <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-secondary)] space-y-3">
         <span className="text-xs font-semibold text-[var(--text-primary)] block">
-          1. Sumar dinero a tus ahorros
+          1. Sumar ahorro extra para {radar.nextMonthName}
         </span>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -89,35 +106,32 @@ export function SavingsManagerCard() {
               <Plus className="w-3.5 h-3.5" />
               <span>Sumar</span>
             </button>
-            {totalSavings > 0 && (
+            {extraSavingsDic > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  updateIncome('savingsNov', 0);
-                  updateNextMonthSavings(0);
-                }}
+                onClick={() => updateNextMonthSavings(0)}
                 className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs text-[var(--text-secondary)]"
               >
-                Reiniciar
+                Reiniciar extra
               </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* Destinar ahorros a una deuda */}
+      {/* Destinar excedente/ahorro a una deuda */}
       <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-secondary)] space-y-3">
         <span className="text-xs font-semibold text-[var(--text-primary)] block">
-          2. Destinar ahorros para abonar a una deuda
+          2. Destinar excedente o ahorro para abonar a una deuda
         </span>
 
         {debts.length === 0 ? (
           <p className="text-xs text-[var(--text-tertiary)]">
             No tienes deudas registradas. Si agregas una en &quot;Editar deudas&quot;, podrás abonarle desde aquí.
           </p>
-        ) : totalSavings <= 0 ? (
+        ) : realAvailableToAllocate <= 0 ? (
           <p className="text-xs text-[var(--text-tertiary)]">
-            Suma un ahorro arriba primero para poder destinarlo a una deuda.
+            No tienes excedente libre por encima de tu bolsillo este mes para abonar extra.
           </p>
         ) : (
           <form onSubmit={handlePayDebtFromSavings} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -136,10 +150,10 @@ export function SavingsManagerCard() {
             <input
               type="number"
               inputMode="numeric"
-              max={totalSavings}
+              max={realAvailableToAllocate}
               value={payAmount}
               onChange={(e) => setPayAmount(e.target.value)}
-              placeholder={`Máx ${formatCop(totalSavings)}`}
+              placeholder={`Máx ${formatCop(realAvailableToAllocate)}`}
               className="min-h-[42px] px-3.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-base sm:text-xs font-mono text-[var(--text-primary)]"
             />
 

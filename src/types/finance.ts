@@ -136,6 +136,7 @@ export interface FinancialState {
   isDemoSeed?: boolean;
   activeMonthKey?: string;
   currentMonthLabel?: string;
+  provisionCreditFixedInFuture?: boolean;
   targetMonthlyBuffer: number; // Meta fija de $800.000 libres (Bolsillo Intocable)
   incomes: IncomesData;
   fixedExpenses: FixedExpense[];

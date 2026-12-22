@@ -2,13 +2,14 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { calculateNextMonthRadar, calculateCurrentMonth, formatCop } from '@/domain/financialEngine';
+import { calculateNextMonthRadar, calculateCurrentMonth, formatCop, getMonthLabelFromDate } from '@/domain/financialEngine';
 import { Compass, CheckCircle2, AlertTriangle, ShieldCheck, Sparkles, Plus, TrendingUp, RotateCcw } from 'lucide-react';
 
 export function NextMonthRadar() {
-  const { state, updateNextMonthSavings } = useFinance();
+  const { state, updateNextMonthSavings, toggleProvisionCreditFixedInFuture } = useFinance();
   const radar = calculateNextMonthRadar(state);
   const current = calculateCurrentMonth(state);
+  const currentMonthName = state.currentMonthLabel || getMonthLabelFromDate(0);
 
   const [inputVal, setInputVal] = useState<string>(
     state.incomes.savingsDic ? state.incomes.savingsDic.toString() : ''
@@ -21,18 +22,24 @@ export function NextMonthRadar() {
     setIsEditing(false);
   };
 
-  const handleApplyNovLeftover = () => {
-    const leftover = Math.max(0, current.pocketAvailable);
-    handleSaveSavings((state.incomes.savingsDic || 0) + leftover);
+  // Excedente real del mes actual por encima del bolsillo intocable (no el bolsillo mismo)
+  const currentMonthSurplus = Math.max(0, current.marginVsBuffer);
+
+  const handleApplyCurrentSurplus = () => {
+    if (currentMonthSurplus <= 0) return;
+    handleSaveSavings((state.incomes.savingsDic || 0) + currentMonthSurplus);
   };
 
   const currentExtraSavings = state.incomes.savingsDic || 0;
-  const improvementPercent = radar.baseSurplusForCellExtra > 0 && currentExtraSavings > 0
-    ? ((currentExtraSavings / radar.baseSurplusForCellExtra) * 100).toFixed(0)
-    : null;
+  const improvementPercent =
+    radar.baseSurplusForCellExtra > 0 && currentExtraSavings > 0
+      ? ((currentExtraSavings / radar.baseSurplusForCellExtra) * 100).toFixed(0)
+      : null;
+
+  const includeCreditInFuture = state.provisionCreditFixedInFuture !== false;
 
   return (
-    <div className="bg-[var(--surface-raised)] rounded-[24px] p-6 sm:p-8 border border-[var(--border-primary)] space-y-6 shadow-sm">
+    <div className="bg-[var(--surface-raised)] rounded-[24px] p-5 sm:p-8 border border-[var(--border-primary)] space-y-5 shadow-sm">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-[var(--border-primary)]">
         <div className="flex items-center gap-3">
@@ -41,10 +48,10 @@ export function NextMonthRadar() {
           </div>
           <div>
             <h3 className="text-base font-semibold text-[var(--text-primary)] tracking-tight">
-              Proyección Mes Siguiente
+              Proyección {radar.nextMonthName}
             </h3>
             <p className="text-xs text-[var(--text-secondary)]">
-              Balance estimado con tus ingresos, gastos fijos, tarjetas y ahorros
+              Balance estimado con ingresos, gastos fijos, tarjetas y ahorros de {radar.nextMonthName}
             </p>
           </div>
         </div>
@@ -63,10 +70,10 @@ export function NextMonthRadar() {
 
       {/* Resumen mensual con contraste */}
       <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <p className="text-[11px] uppercase font-mono text-[var(--text-secondary)] tracking-wider flex items-center gap-1.5 font-medium">
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-teal)]" />
-            Balance proyectado de Diciembre
+            Balance proyectado de {radar.nextMonthName}
           </p>
 
           {currentExtraSavings > 0 && (
@@ -100,15 +107,15 @@ export function NextMonthRadar() {
         )}
       </div>
 
-      {/* ── Módulo de Registro de Ahorros para Contrastar ── */}
+      {/* Módulo de Registro de Ahorros */}
       <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <span className="text-xs font-semibold text-[var(--text-primary)] block">
-              ¿Ahorraste algo para sumar a Diciembre?
+              ¿Sumar ahorro o excedente de {currentMonthName} a {radar.nextMonthName}?
             </span>
             <span className="text-[11px] text-[var(--text-secondary)]">
-              Registra lo que lograste ahorrar en Noviembre para ver cómo mejora tu balance de cierre de año.
+              Simula cuánto mejora tu próximo mes al trasladar el excedente libre de {currentMonthName}.
             </span>
           </div>
 
@@ -124,16 +131,16 @@ export function NextMonthRadar() {
           )}
         </div>
 
-        {/* Formulario / Presets rápidos */}
         {isEditing ? (
           <div className="space-y-3 pt-1">
             <div className="flex gap-2">
               <input
                 type="number"
+                inputMode="numeric"
                 value={inputVal}
                 onChange={(e) => setInputVal(e.target.value)}
                 placeholder="ej. 200000"
-                className="flex-1 px-3.5 py-2 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-xs font-mono text-[var(--text-primary)] focus:border-[var(--accent-blue)]"
+                className="flex-1 px-3.5 py-2 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-base sm:text-xs font-mono text-[var(--text-primary)] focus:border-[var(--accent-blue)]"
               />
               <button
                 type="button"
@@ -151,7 +158,6 @@ export function NextMonthRadar() {
               </button>
             </div>
 
-            {/* Presets Rápidos */}
             <div className="flex items-center gap-2 flex-wrap text-xs">
               <span className="text-[11px] text-[var(--text-tertiary)] font-mono">Sugeridos:</span>
               {[100000, 200000, 500000].map((val) => (
@@ -165,13 +171,13 @@ export function NextMonthRadar() {
                 </button>
               ))}
 
-              {current.pocketAvailable > 0 && (
+              {currentMonthSurplus > 0 && (
                 <button
                   type="button"
-                  onClick={handleApplyNovLeftover}
+                  onClick={handleApplyCurrentSurplus}
                   className="px-3 py-1 rounded-full bg-[var(--accent-teal-soft)] border border-[var(--accent-teal)]/30 text-[11px] font-mono text-[var(--accent-teal)] font-semibold hover:opacity-90"
                 >
-                  + Traer disponible Nov ({formatCop(current.pocketAvailable)})
+                  + Traer excedente {currentMonthName} ({formatCop(currentMonthSurplus)})
                 </button>
               )}
             </div>
@@ -189,51 +195,82 @@ export function NextMonthRadar() {
               </button>
             ))}
 
-            {current.pocketAvailable > 0 && currentExtraSavings === 0 && (
+            {currentMonthSurplus > 0 && currentExtraSavings === 0 && (
               <button
                 type="button"
-                onClick={handleApplyNovLeftover}
+                onClick={handleApplyCurrentSurplus}
                 className="px-3 py-1 rounded-full bg-[var(--accent-teal-soft)] border border-[var(--accent-teal)]/30 text-xs font-mono text-[var(--accent-teal)] font-semibold hover:opacity-90 transition-all flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Traer disponible de Noviembre ({formatCop(current.pocketAvailable)})</span>
+                <span>Traer excedente de {currentMonthName} ({formatCop(currentMonthSurplus)})</span>
               </button>
             )}
           </div>
         )}
       </div>
 
-      {/* Desglose de Factores Críticos de Diciembre */}
+      {/* Toggle claro para Gastos Fijos marcados como Crédito */}
+      {radar.creditFixedExpenses > 0 && (
+        <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="text-[var(--text-secondary)] leading-relaxed">
+            <strong className="text-[var(--text-primary)] block">
+              Provisión de fijos en Tarjeta ({formatCop(radar.creditFixedExpenses)}/mes)
+            </strong>
+            <span>
+              {includeCreditInFuture
+                ? 'Se restan aparte en efectivo para cubrir el siguiente corte de tarjeta.'
+                : 'Excluidos de Fijos en este cálculo porque ya están incluidos en el mínimo proyectado de tarjeta.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={toggleProvisionCreditFixedInFuture}
+            className={`min-h-[34px] px-3.5 rounded-full text-xs font-semibold shrink-0 border transition-all ${
+              includeCreditInFuture
+                ? 'bg-[var(--accent-blue-soft)] text-[var(--accent-blue)] border-[var(--accent-blue)]/30'
+                : 'bg-[var(--surface-raised)] text-[var(--text-secondary)] border-[var(--border-primary)]'
+            }`}
+          >
+            {includeCreditInFuture ? 'Provisionando aparte' : 'Ya incluidos en tarjeta'}
+          </button>
+        </div>
+      )}
+
+      {/* Desglose de Factores Críticos del Próximo Mes */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
-          <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Ingresos Dic</p>
-          <p className="text-base font-bold text-[var(--accent-teal)] font-mono mt-0.5">
+          <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Ingresos próx. mes</p>
+          <p className="text-base font-bold text-[var(--accent-teal)] font-mono mt-0.5 tabular-nums">
             {formatCop(radar.totalIncome)}
           </p>
           <p className="text-[10px] text-[var(--text-tertiary)]">
-            Salario + Prima{currentExtraSavings > 0 ? ` (+${formatCop(currentExtraSavings)} ahorro)` : ''}
+            Base{currentExtraSavings > 0 ? ` + ${formatCop(currentExtraSavings)}` : ''}
           </p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
           <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Fijos + Cuotas</p>
-          <p className="text-base font-bold text-[var(--text-primary)] font-mono mt-0.5">
+          <p className="text-base font-bold text-[var(--text-primary)] font-mono mt-0.5 tabular-nums">
             {formatCop(radar.fixedExpenses + radar.cuotasAndDebts)}
           </p>
-          <p className="text-[10px] text-[var(--text-tertiary)]">Gastos fijos + cuotas activas</p>
+          <p className="text-[10px] text-[var(--text-tertiary)]">
+            Débito {formatCop(radar.cashFixedExpenses)} + Cuotas
+          </p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
-          <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Eventos especiales</p>
-          <p className="text-base font-bold text-[var(--accent-amber)] font-mono mt-0.5">
-            {formatCop(radar.specialEvents)}
+          <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Tarjetas + Eventos</p>
+          <p className="text-base font-bold text-[var(--accent-amber)] font-mono mt-0.5 tabular-nums">
+            {formatCop(radar.nuPaymentExpected + radar.specialEvents)}
           </p>
-          <p className="text-[10px] text-[var(--text-tertiary)]">Gastos puntuales del mes</p>
+          <p className="text-[10px] text-[var(--text-tertiary)]">
+            Tarjetas {formatCop(radar.nuPaymentExpected)}
+          </p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
           <p className="text-[var(--text-secondary)] text-[10px] uppercase font-mono font-medium">Excedente / Balance</p>
-          <p className={`text-base font-bold font-mono mt-0.5 ${radar.surplusForCellExtra >= 0 ? 'text-[var(--accent-teal)]' : 'text-[var(--accent-rose)]'}`}>
+          <p className={`text-base font-bold font-mono mt-0.5 tabular-nums ${radar.surplusForCellExtra >= 0 ? 'text-[var(--accent-teal)]' : 'text-[var(--accent-rose)]'}`}>
             {radar.surplusForCellExtra >= 0 ? '+' : ''}{formatCop(radar.surplusForCellExtra)}
           </p>
           <p className="text-[10px] text-[var(--text-tertiary)]">Disponible para ahorro o deuda</p>

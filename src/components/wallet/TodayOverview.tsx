@@ -146,8 +146,8 @@ export function TodayOverview({ onGoToExpenses }: TodayOverviewProps) {
           </div>
         </div>
 
-        {/* 3 Métricas limpias (tocables para editar rápido) */}
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-1">
+        {/* Métricas limpias (incluye Eventos del mes cuando existen) */}
+        <div className={`grid gap-2.5 sm:gap-4 pt-1 ${current.specialExpensesTotal > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
           <button
             type="button"
             onClick={() => {
@@ -174,6 +174,11 @@ export function TodayOverview({ onGoToExpenses }: TodayOverviewProps) {
             <span className="text-sm sm:text-base font-mono font-bold text-[var(--text-primary)] tabular-nums block mt-0.5 truncate">
               {formatCop(current.activeFixedExpenses + current.cuotasAndDebtsTotal)}
             </span>
+            {current.creditFixedExpenses > 0 && (
+              <span className="text-[10px] text-[var(--text-tertiary)] block mt-0.5 truncate">
+                Incl. {formatCop(current.creditFixedExpenses)} prov. crédito
+              </span>
+            )}
           </button>
 
           <div className="p-3 rounded-2xl bg-[var(--surface-sunken)]">
@@ -182,6 +187,15 @@ export function TodayOverview({ onGoToExpenses }: TodayOverviewProps) {
               {formatCop(current.nuPayment)}
             </span>
           </div>
+
+          {current.specialExpensesTotal > 0 && (
+            <div className="p-3 rounded-2xl bg-[var(--surface-sunken)]">
+              <span className="text-[11px] text-[var(--text-secondary)] block">Eventos del mes</span>
+              <span className="text-sm sm:text-base font-mono font-bold text-[var(--accent-amber)] tabular-nums block mt-0.5 truncate">
+                {formatCop(current.specialExpensesTotal)}
+              </span>
+            </div>
+          )}
         </div>
       </motion.div>
 

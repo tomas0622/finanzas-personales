@@ -71,6 +71,8 @@ export function getConsolidatedCards(state: FinancialState): CreditCardAccount[]
 export interface MonthBalanceResult {
   totalIncome: number;
   activeFixedExpenses: number;
+  cashFixedExpenses: number;
+  creditFixedExpenses: number;
   cuotasAndDebtsTotal: number;
   nuPayment: number;
   specialExpensesTotal: number;
@@ -88,6 +90,8 @@ export interface NextMonthRadarResult {
   nextMonthName: string;
   totalIncome: number;
   fixedExpenses: number;
+  cashFixedExpenses: number;
+  creditFixedExpenses: number;
   cuotasAndDebts: number;
   nuPaymentExpected: number;
   specialEvents: number;
@@ -192,10 +196,15 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
   // Ingresos Noviembre: Salario + Ahorro + Extras + Apple Pay
   const totalIncome = incomes.salary + incomes.savingsNov + incomes.extras + (incomes.applePayIngresos || 0);
 
-  // Gastos Fijos Activos (multiplica x2 si es quincenal)
-  const activeFixedExpenses = fixedExpenses
-    .filter((f) => f.isActive)
+  // Gastos Fijos Activos (multiplica x2 si es quincenal), desglosando Débito vs Crédito
+  const activeFixedList = fixedExpenses.filter((f) => f.isActive);
+  const cashFixedExpenses = activeFixedList
+    .filter((f) => f.paymentMethod === 'CASH')
     .reduce((acc, f) => acc + getMonthlyEquivalent(f.amount, f.frequency), 0);
+  const creditFixedExpenses = activeFixedList
+    .filter((f) => f.paymentMethod === 'CREDIT' || f.paymentMethod === 'NU')
+    .reduce((acc, f) => acc + getMonthlyEquivalent(f.amount, f.frequency), 0);
+  const activeFixedExpenses = cashFixedExpenses + creditFixedExpenses;
 
   // Cuotas y Deudas Estructurales (dinámicas o heredadas)
   const activeDebts = getConsolidatedDebts(state).filter((d) => d.isActive);
@@ -264,6 +273,8 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
   return {
     totalIncome,
     activeFixedExpenses,
+    cashFixedExpenses,
+    creditFixedExpenses,
     cuotasAndDebtsTotal,
     nuPayment,
     specialExpensesTotal,
@@ -289,10 +300,16 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
   const extraSavingsAdded = incomes.savingsDic || 0;
   const totalIncome = baseIncome + extraSavingsAdded;
 
-  // Gastos Fijos Mes Siguiente (multiplica x2 si es quincenal)
-  const fixedExpensesDic = fixedExpenses
-    .filter((f) => f.isActive)
+  // Gastos Fijos Mes Siguiente (si provisionCreditFixedInFuture === false, excluye los marcados CREDIT para evitar doble cobro con el extracto)
+  const activeFixedListNext = fixedExpenses.filter((f) => f.isActive);
+  const cashFixedExpenses = activeFixedListNext
+    .filter((f) => f.paymentMethod === 'CASH')
     .reduce((acc, f) => acc + getMonthlyEquivalent(f.amount, f.frequency), 0);
+  const creditFixedExpenses = activeFixedListNext
+    .filter((f) => f.paymentMethod === 'CREDIT' || f.paymentMethod === 'NU')
+    .reduce((acc, f) => acc + getMonthlyEquivalent(f.amount, f.frequency), 0);
+  const includeCreditInFuture = state.provisionCreditFixedInFuture !== false;
+  const fixedExpensesDic = cashFixedExpenses + (includeCreditInFuture ? creditFixedExpenses : 0);
 
   // Cuotas y Deudas Estructurales Mes Siguiente (solo cuotas activas, sin abono extra único)
   const cuotasAndDebts = getConsolidatedDebts(state)
@@ -372,6 +389,8 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
     nextMonthName: isDemo ? 'Diciembre 2026' : getMonthLabelFromDate(1),
     totalIncome,
     fixedExpenses: fixedExpensesDic,
+    cashFixedExpenses,
+    creditFixedExpenses,
     cuotasAndDebts,
     nuPaymentExpected,
     specialEvents,
@@ -388,109 +407,99 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
 }
 
 /**
- * 3. Tablero Multi-Mes y Simulador de Liquidación de Deudas a $0
+ * 3. Tablero Multi-Mes y Simulador Dinámico de Liquidación de Deudas a $0
  */
 export function generatePayoffSchedule(state: FinancialState): {
   rows: MonthPayoffRow[];
   cellMonthsToZero: number;
   nuMonthsToZero: number;
 } {
-  const { incomes, fixedExpenses, debts, targetMonthlyBuffer, specialExpenseNovMode } = state;
+  const { incomes, fixedExpenses, debts, targetMonthlyBuffer } = state;
+  const activeDebts = getConsolidatedDebts(state).filter((d) => d.isActive);
+  const cards = getConsolidatedCards(state);
 
+  let otherDebtsBalance = activeDebts.reduce((sum, d) => sum + (d.remainingBalance || 0), 0);
+  let cardBalance = cards.reduce((sum, c) => sum + (c.totalDebt || 0), 0);
+
+  const monthlyDebtQuota = activeDebts.reduce(
+    (sum, d) => sum + getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency),
+    0
+  );
+  const firstMonthExtra = activeDebts.reduce((sum, d) => sum + (d.extraPaymentThisMonth || 0), 0);
+  const fixedAmt = fixedExpenses
+    .filter((f) => f.isActive)
+    .reduce((a, b) => a + getMonthlyEquivalent(b.amount, b.frequency), 0);
+
+  const current = calculateCurrentMonth(state);
+  const radar = calculateNextMonthRadar(state);
+  const recurringMonthlySurplus = Math.max(0, radar.surplusForCellExtra);
+  const rateMv = (debts?.cellRateMv || 0) / 100;
+
+  let cellMonthsToZero = otherDebtsBalance <= 0 ? 0 : -1;
+  let nuMonthsToZero = cardBalance <= 0 ? 0 : -1;
   const rows: MonthPayoffRow[] = [];
-  let cellBalance = debts.cellCurrentBalance;
-  let nuBalance = 3052000; // Deuda total Nu
 
-  const cuota350k = specialExpenseNovMode === 3 ? 121500 : 0;
+  for (let i = 0; i < 36; i++) {
+    const monthName = state.isDemoSeed
+      ? ['Noviembre 2026', 'Diciembre 2026', 'Enero 2027', 'Febrero 2027', 'Marzo 2027'][i] || getMonthLabelFromDate(i)
+      : getMonthLabelFromDate(i);
 
-  const monthsData = [
-    {
-      name: 'Noviembre 2026',
-      income: incomes.salary + incomes.savingsNov + (incomes.applePayIngresos || 0),
-      nuPayment: 995038,
-      cellExtra: debts.cellExtraPaymentNov, // $800.000
-      specialEvents: specialExpenseNovMode === 1 ? 350000 : 0,
-      uniQuota: 4,
-    },
-    {
-      name: 'Diciembre 2026',
-      income: incomes.salary + incomes.primaDic,
-      nuPayment: 682030 + cuota350k,
-      cellExtra: 1283338, // Excedente de la prima
-      specialEvents: 1298400, // Paseo + Ropa
-      uniQuota: 5,
-    },
-    {
-      name: 'Enero 2027',
-      income: incomes.salary,
-      nuPayment: 323636 + cuota350k,
-      cellExtra: 500000, // Abono acelerado
-      specialEvents: 500000, // Evento especial programado
-      uniQuota: 6,
-    },
-    {
-      name: 'Febrero 2027',
-      income: incomes.salary,
-      nuPayment: 302328 + cuota350k,
-      cellExtra: 800000,
-      specialEvents: 0,
-      uniQuota: 7,
-    },
-    {
-      name: 'Marzo 2027',
-      income: incomes.salary,
-      nuPayment: 207796,
-      cellExtra: 0,
-      specialEvents: 0,
-      uniQuota: 8,
-    },
-  ];
+    const monthIncome =
+      i === 0
+        ? current.totalIncome
+        : i === 1
+        ? radar.totalIncome
+        : incomes.salary + (incomes.applePayIngresos || 0);
 
-  let cellMonthsToZero = 0;
-  let nuMonthsToZero = 0;
+    const scheduledCardPay =
+      i === 0
+        ? current.nuPayment
+        : cards.length > 0
+        ? cards.reduce((s, c) => s + (c.statements?.[i]?.minimumPayment ?? c.minimumPayment ?? 0), 0)
+        : 0;
 
-  const fixedAmt = fixedExpenses.filter((f) => f.isActive).reduce((a, b) => a + b.amount, 0);
+    const effectiveCardPay = cardBalance > 0 ? Math.min(cardBalance, Math.max(scheduledCardPay, 1)) : 0;
+    const extraToDebt = i === 0 ? firstMonthExtra + Math.max(0, current.marginVsBuffer) : recurringMonthlySurplus;
 
-  for (let i = 0; i < monthsData.length; i++) {
-    const m = monthsData[i];
+    const interest = otherDebtsBalance > 0 ? otherDebtsBalance * rateMv : 0;
+    const rawDebtPayment = otherDebtsBalance > 0 ? monthlyDebtQuota + extraToDebt : 0;
+    const principalPaid = Math.max(0, rawDebtPayment - interest);
+    otherDebtsBalance = Math.max(0, otherDebtsBalance - principalPaid);
 
-    // Interés mensual celular (1.75% MV)
-    const cellInterest = cellBalance > 0 ? cellBalance * (debts.cellRateMv / 100) : 0;
-    const totalCellPayment = debts.cellMandatoryMonthly + m.cellExtra;
-    const principalToCell = Math.max(0, totalCellPayment - cellInterest);
-    cellBalance = Math.max(0, cellBalance - principalToCell);
+    cardBalance = Math.max(0, cardBalance - effectiveCardPay);
 
-    // Descenso de Nu
-    nuBalance = Math.max(0, nuBalance - m.nuPayment);
-
-    if (cellBalance === 0 && cellMonthsToZero === 0) {
+    if (otherDebtsBalance === 0 && cellMonthsToZero === -1) {
       cellMonthsToZero = i + 1;
     }
-    if (nuBalance === 0 && nuMonthsToZero === 0) {
+    if (cardBalance === 0 && nuMonthsToZero === -1) {
       nuMonthsToZero = i + 1;
     }
 
-    rows.push({
-      monthName: m.name,
-      income: m.income,
-      fixedExpenses: fixedAmt,
-      nuPayment: m.nuPayment,
-      cellPayment: totalCellPayment,
-      uniPayment: m.uniQuota <= 9 ? debts.uniMonthly : 0,
-      motoPayment: debts.motoMonthly,
-      specialEvents: m.specialEvents,
-      pocketBuffer: targetMonthlyBuffer,
-      cellEndingBalance: Math.round(cellBalance),
-      nuEndingBalance: Math.round(nuBalance),
-      isCellPaidOff: cellBalance === 0,
-      isNuPaidOff: nuBalance === 0,
-    });
+    if (i < 5) {
+      rows.push({
+        monthName,
+        income: monthIncome,
+        fixedExpenses: fixedAmt,
+        nuPayment: Math.round(effectiveCardPay),
+        cellPayment: Math.round(rawDebtPayment),
+        uniPayment: 0,
+        motoPayment: 0,
+        specialEvents: i === 0 ? current.specialExpensesTotal : i === 1 ? radar.specialEvents : 0,
+        pocketBuffer: targetMonthlyBuffer,
+        cellEndingBalance: Math.round(otherDebtsBalance),
+        nuEndingBalance: Math.round(cardBalance),
+        isCellPaidOff: otherDebtsBalance === 0,
+        isNuPaidOff: cardBalance === 0,
+      });
+    }
+
+    if (otherDebtsBalance === 0 && cardBalance === 0 && i >= 4) break;
   }
 
   return {
     rows,
-    cellMonthsToZero: cellMonthsToZero || 3, // Liquidado entre Enero y Febrero 2027
-    nuMonthsToZero: nuMonthsToZero || 6, // Liquidado antes de Mayo 2027
+    cellMonthsToZero: cellMonthsToZero === -1 ? 36 : cellMonthsToZero,
+    nuMonthsToZero: nuMonthsToZero === -1 ? 36 : nuMonthsToZero,
   };
 }
 
