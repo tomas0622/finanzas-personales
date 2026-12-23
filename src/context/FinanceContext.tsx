@@ -107,6 +107,7 @@ interface FinanceContextType {
   transferBetweenCajitas: (fromId: string, toId: string, amount: number, description: string) => void;
   createCajita: (cajita: Omit<Cajita, 'id'>) => void;
   deleteCajita: (cajitaId: string) => void;
+  toggleCajitaPaid: (cajitaId: string) => void;
   revertTransactionV4: (txId: string) => void;
   recordExpenseV4: (input: { amount: number; description: string; cajitaId: string; cardId?: string; accountId?: string }) => void;
   recordIncomeV4Action: (input: { amount: number; description: string; accountId?: string; status: 'RECEIVED' | 'PENDING' }) => void;
@@ -1090,6 +1091,30 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const toggleCajitaPaid = useCallback(
+    (cajitaId: string) => {
+      let nextPaidFlag = false;
+      setState((prev) => {
+        const target = (prev.cajitas || []).find((c) => c.id === cajitaId);
+        if (!target) return prev;
+        nextPaidFlag = !target.isPaid;
+        return {
+          ...prev,
+          cajitas: (prev.cajitas || []).map((c) =>
+            c.id === cajitaId ? { ...c, isPaid: nextPaidFlag } : c
+          ),
+          fixedExpenses: target.linkedFixedId
+            ? (prev.fixedExpenses || []).map((f) =>
+                f.id === target.linkedFixedId ? { ...f, isPaid: nextPaidFlag } : f
+              )
+            : prev.fixedExpenses,
+        };
+      });
+      showToast(nextPaidFlag ? 'Marcada como separada este mes' : 'Marcada como pendiente', 'info');
+    },
+    [showToast]
+  );
+
   const revertTransactionV4 = useCallback(
     (txId: string) => {
       setState((prev) => revertLedgerTransactionV4(prev, txId));
@@ -1317,6 +1342,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         transferBetweenCajitas,
         createCajita,
         deleteCajita,
+        toggleCajitaPaid,
         revertTransactionV4,
         recordExpenseV4,
         recordIncomeV4Action,

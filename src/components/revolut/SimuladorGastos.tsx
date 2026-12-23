@@ -527,10 +527,10 @@ export function SimuladorGastos() {
                   <span className="text-xs uppercase tracking-wider text-[var(--text-secondary)] block font-medium">
                     Cuota Mensual Resultante
                   </span>
-                  <div className="text-3xl font-bold tabular-nums text-[var(--text-primary)] mt-1">
-                    {formatCop(simulation.monthlyPayment)}
-                    <span className="text-xs text-[var(--text-secondary)] font-normal ml-1">
-                      {installments === 1 ? 'pago único' : `/mes × ${installments} cuotas`}
+                  <div className="text-3xl font-bold tabular-nums text-[var(--text-primary)] mt-1 flex flex-wrap items-baseline gap-x-1.5">
+                    <span>{formatCop(simulation.monthlyPayment)}</span>
+                    <span className="text-xs text-[var(--text-secondary)] font-normal whitespace-nowrap">
+                      {installments === 1 ? 'pago único' : `/mes · ${installments} cuotas`}
                     </span>
                   </div>
                 </div>

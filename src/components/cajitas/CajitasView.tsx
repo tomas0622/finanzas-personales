@@ -34,6 +34,7 @@ export function CajitasView() {
     transferBetweenCajitas,
     createCajita,
     deleteCajita,
+    toggleCajitaPaid,
     applyMonthFundingPlan,
     coverUncoveredTx,
     deferUncoveredTx,
@@ -76,6 +77,10 @@ export function CajitasView() {
   const [convertInst, setConvertInst] = useState('3');
   const [convertRate, setConvertRate] = useState('2.1');
   const [confirmDeleteCajitaId, setConfirmDeleteCajitaId] = useState<string | null>(null);
+  const [showCoveredAllocations, setShowCoveredAllocations] = useState(false);
+
+  const pendingAllocations = fundingPlan.allocations.filter((a) => a.suggestedAmount > 0);
+  const coveredAllocations = fundingPlan.allocations.filter((a) => a.suggestedAmount <= 0);
 
   const filteredCajitas = cajitas.filter((c) => {
     if (!c.isActive) return false;
@@ -308,29 +313,75 @@ export function CajitasView() {
               Cerrar
             </button>
           </div>
-          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-            {fundingPlan.allocations.map((a) => (
-              <div key={a.cajitaId} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--surface-sunken)] text-xs">
-                <div className="min-w-0">
-                  <span className="font-semibold text-[var(--text-primary)] block truncate">{a.name}</span>
-                  <span className="text-[10px] font-mono text-[var(--text-tertiary)]">
-                    Saldo: {formatCop(a.currentBalance)} · Meta: {formatCop(a.targetAmount)}
-                  </span>
-                </div>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={fundEdits[a.cajitaId] ?? 0}
-                  onChange={(e) =>
-                    setFundEdits((prev) => ({
-                      ...prev,
-                      [a.cajitaId]: Math.max(0, parseFloat(e.target.value) || 0),
-                    }))
-                  }
-                  className="w-28 px-2.5 py-1.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-right font-mono text-xs"
-                />
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            {pendingAllocations.length === 0 ? (
+              <div className="p-3 rounded-xl bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] text-xs font-medium">
+                Todas tus cajitas obligatorias ya están cubiertas este mes.
               </div>
-            ))}
+            ) : (
+              pendingAllocations.map((a) => (
+                <div key={a.cajitaId} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--surface-sunken)] text-xs">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-[var(--text-primary)] block truncate">{a.name}</span>
+                    <span className="text-[11px] tabular-nums text-[var(--text-tertiary)]">
+                      {a.cajitaType === 'CREDIT_CARD_RESERVE' ? 'Reservado corte actual' : 'Fondeado'}: {formatCop(a.currentBalance)} · Meta: {formatCop(a.targetAmount)}
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={fundEdits[a.cajitaId] ?? 0}
+                    onChange={(e) =>
+                      setFundEdits((prev) => ({
+                        ...prev,
+                        [a.cajitaId]: Math.max(0, parseFloat(e.target.value) || 0),
+                      }))
+                    }
+                    className="w-28 px-2.5 py-1.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-right tabular-nums text-xs"
+                  />
+                </div>
+              ))
+            )}
+
+            {coveredAllocations.length > 0 && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCoveredAllocations((prev) => !prev)}
+                  className="text-[11px] font-semibold text-[var(--accent-blue)] hover:underline"
+                >
+                  {showCoveredAllocations
+                    ? 'Ocultar cajitas ya cubiertas'
+                    : `Ver ${coveredAllocations.length} ${coveredAllocations.length === 1 ? 'cajita ya cubierta' : 'cajitas ya cubiertas'} este mes`}
+                </button>
+                {showCoveredAllocations && (
+                  <div className="mt-2 space-y-1.5">
+                    {coveredAllocations.map((a) => (
+                      <div key={a.cajitaId} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--surface-sunken)]/70 border border-[var(--border-primary)]/60 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-[var(--text-primary)] block truncate">{a.name}</span>
+                          <span className="text-[11px] tabular-nums text-[var(--text-tertiary)]">
+                            {a.cajitaType === 'CREDIT_CARD_RESERVE' ? 'Reservado corte actual' : 'Fondeado'}: {formatCop(a.currentBalance)} · Meta: {formatCop(a.targetAmount)}
+                          </span>
+                        </div>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          value={fundEdits[a.cajitaId] ?? 0}
+                          onChange={(e) =>
+                            setFundEdits((prev) => ({
+                              ...prev,
+                              [a.cajitaId]: Math.max(0, parseFloat(e.target.value) || 0),
+                            }))
+                          }
+                          className="w-28 px-2.5 py-1.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-primary)] text-right tabular-nums text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -439,12 +490,30 @@ export function CajitasView() {
           const pct = target > 0 ? Math.min(100, Math.max(0, (c.balance / target) * 100)) : 0;
           const isNegative = c.balance < 0;
           const isMovingThis = movingCajitaId === c.id;
+          const isFixedType = c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE';
+          const isTrackableMonthly = isFixedType || c.cajitaType === 'POCKET';
+          const fundedVal =
+            typeof c.fundedThisMonth === 'number'
+              ? c.fundedThisMonth
+              : c.cajitaType === 'POCKET' || c.cajitaType === 'FIXED_ACCUMULATIVE'
+              ? Math.max(0, c.balance) + (c.spentThisMonth || 0)
+              : Math.max(0, c.balance);
+          const isMonthlyFunded100 = Boolean(isTrackableMonthly && target > 0 && fundedVal >= target && !c.isPaid);
+          const alreadyCoveredGoal = Boolean(c.isPaid || isMonthlyFunded100);
+          const spentShown =
+            typeof c.spentThisMonth === 'number' && c.spentThisMonth > 0
+              ? c.spentThisMonth
+              : Math.max(0, fundedVal - Math.max(0, c.balance));
 
           return (
             <div
               key={c.id}
-              className={`p-4 rounded-[22px] bg-[var(--surface-raised)] border space-y-3 shadow-sm ${
-                isNegative ? 'border-[var(--accent-rose)]' : 'border-[var(--border-primary)]'
+              className={`p-4 rounded-[22px] border space-y-3 shadow-sm transition-colors ${
+                isNegative
+                  ? 'bg-[var(--surface-raised)] border-[var(--accent-rose)]'
+                  : c.isPaid
+                  ? 'bg-[var(--surface-raised)]/80 border-[var(--accent-teal)]/35 opacity-90'
+                  : 'bg-[var(--surface-raised)] border-[var(--border-primary)]'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -455,7 +524,7 @@ export function CajitasView() {
                   <h4 className="text-sm font-semibold text-[var(--text-primary)] truncate">{c.name}</h4>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <Box className={`w-4 h-4 ${isNegative ? 'text-[var(--accent-rose)]' : 'text-[var(--accent-blue)]'}`} />
+                  <Box className={`w-4 h-4 ${isNegative ? 'text-[var(--accent-rose)]' : c.isPaid ? 'text-[var(--accent-teal)]' : 'text-[var(--accent-blue)]'}`} />
                   {c.cajitaType !== 'POCKET' && !(c.cajitaType === 'CREDIT_CARD_RESERVE' && c.linkedCardId) && (
                     confirmDeleteCajitaId === c.id ? (
                       <div className="flex items-center gap-1">
@@ -490,6 +559,29 @@ export function CajitasView() {
                   )}
                 </div>
               </div>
+
+              {(isFixedType || isMonthlyFunded100) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isFixedType && (
+                    <button
+                      type="button"
+                      onClick={() => toggleCajitaPaid(c.id)}
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-all ${
+                        c.isPaid
+                          ? 'bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border-[var(--accent-teal)]/35'
+                          : 'bg-[var(--surface-sunken)] text-[var(--text-secondary)] border-[var(--border-primary)] hover:border-[var(--border-active)]'
+                      }`}
+                    >
+                      {c.isPaid ? '✓ Separado este mes' : '○ Pendiente'}
+                    </button>
+                  )}
+                  {isMonthlyFunded100 && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-teal-soft)] text-[var(--accent-teal)]">
+                      ✓ Mes fondeado (100%)
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div>
                 <span
@@ -536,7 +628,15 @@ export function CajitasView() {
                         />
                       </div>
                       <span className="text-[11px] tabular-nums text-[var(--text-tertiary)] block">
-                        Meta: {formatCop(target)}
+                        {(c.cajitaType === 'POCKET' || c.cajitaType === 'FIXED_ACCUMULATIVE')
+                          ? isMonthlyFunded100
+                            ? `Quedan ${formatCop(c.balance)} · Gastado ${formatCop(spentShown)} de ${formatCop(target)}`
+                            : !c.isPaid && fundedVal < target
+                            ? `Fondeado ${formatCop(fundedVal)} de ${formatCop(target)} · Faltan ${formatCop(Math.max(0, target - fundedVal))}`
+                            : `Meta: ${formatCop(target)}`
+                          : c.isPaid
+                          ? `Separado este mes · Meta: ${formatCop(target)}`
+                          : `Meta: ${formatCop(target)}`}
                       </span>
                     </div>
                   )
@@ -582,6 +682,11 @@ export function CajitasView() {
 
               {isMovingThis && (
                 <form onSubmit={handleApplyMove} className="pt-2 border-t border-[var(--border-primary)] space-y-2">
+                  {moveMode === 'IN' && alreadyCoveredGoal && (
+                    <p className="text-[11px] text-[var(--accent-amber)] bg-[var(--accent-amber-soft)] px-2.5 py-1.5 rounded-xl font-medium">
+                      Esta cajita ya cubrió su meta de este mes
+                    </p>
+                  )}
                   <select
                     value={moveCounterpartId}
                     onChange={(e) => setMoveCounterpartId(e.target.value)}
