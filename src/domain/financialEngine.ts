@@ -1,4 +1,4 @@
-import { FinancialState, CreditCardAccount, CustomDebtItem } from '@/types/finance';
+import { FinancialState, CreditCardAccount, CustomDebtItem, SpecialExpenseDynamic } from '@/types/finance';
 
 export function getMonthlyEquivalent(amount: number, frequency?: 'MONTHLY' | 'BIWEEKLY'): number {
   return frequency === 'BIWEEKLY' ? amount * 2 : amount;
@@ -143,6 +143,53 @@ export function getCurrentMonthKey(): string {
   }).format(new Date()); // YYYY-MM
 }
 
+export function getMonthKeyFromDate(offsetMonths = 0): string {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 15);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Bogota',
+    year: 'numeric',
+    month: '2-digit',
+  }).format(target);
+}
+
+export function getSpecialExpenseStartOffset(startMonth: string, activeMonthKey?: string): number {
+  const baseKey = activeMonthKey || getCurrentMonthKey();
+  if (!startMonth || startMonth === 'CURRENT' || startMonth === 'NOV_2026' || startMonth === baseKey) {
+    return 0;
+  }
+  if (startMonth === 'NEXT' || startMonth === 'DIC_2026') {
+    return 1;
+  }
+  if (startMonth === 'ENE_2027') {
+    return baseKey === '2026-12' ? 1 : 2;
+  }
+  if (startMonth === 'FEB_2027') {
+    return baseKey === '2026-12' ? 2 : 3;
+  }
+  const ymMatch = /^(\d{4})-(\d{2})$/.exec(startMonth);
+  const baseMatch = /^(\d{4})-(\d{2})$/.exec(baseKey);
+  if (ymMatch && baseMatch) {
+    const diff = (parseInt(ymMatch[1], 10) - parseInt(baseMatch[1], 10)) * 12 +
+      (parseInt(ymMatch[2], 10) - parseInt(baseMatch[2], 10));
+    return Math.max(0, diff);
+  }
+  return 0;
+}
+
+export function getSpecialExpenseContribution(
+  exp: SpecialExpenseDynamic,
+  monthOffset: number,
+  activeMonthKey?: string
+): number {
+  const startOffset = getSpecialExpenseStartOffset(exp.startMonth, activeMonthKey);
+  const count = Math.max(1, exp.installments || 1);
+  if (monthOffset >= startOffset && monthOffset < startOffset + count) {
+    return count === 1 ? exp.totalAmount : exp.monthlyPayment;
+  }
+  return 0;
+}
+
 export function getMonthLabelFromDate(offsetMonths = 0): string {
   const now = new Date();
   const target = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 15);
@@ -243,13 +290,7 @@ export function calculateCurrentMonth(state: FinancialState): MonthBalanceResult
 
   // Sumar cualquier gasto personalizado registrado para el mes actual
   customSpecialExpenses.forEach((exp) => {
-    if (exp.startMonth === 'NOV_2026' || exp.startMonth === 'CURRENT' || (state.activeMonthKey && exp.startMonth === state.activeMonthKey)) {
-      if (exp.installments === 1) {
-        specialExpensesTotal += exp.totalAmount;
-      } else {
-        specialExpensesTotal += exp.monthlyPayment;
-      }
-    }
+    specialExpensesTotal += getSpecialExpenseContribution(exp, 0, state.activeMonthKey);
   });
 
   // Total Compromisos Obligatorios
@@ -356,14 +397,13 @@ export function calculateNextMonthRadar(state: FinancialState): NextMonthRadarRe
 
   // Sumar cuotas o gastos custom del próximo mes
   customSpecialExpenses.forEach((exp) => {
-    if (exp.startMonth === 'DIC_2026' || exp.startMonth === 'NEXT' || exp.startMonth === 'ENE_2027') {
+    const amt = getSpecialExpenseContribution(exp, 1, state.activeMonthKey);
+    if (amt > 0) {
       if (exp.installments === 1) {
-        specialEvents += exp.totalAmount;
+        specialEvents += amt;
       } else {
-        nuPaymentExpected += exp.monthlyPayment;
+        nuPaymentExpected += amt;
       }
-    } else if ((exp.startMonth === 'NOV_2026' || exp.startMonth === 'CURRENT') && exp.installments > 1) {
-      nuPaymentExpected += exp.monthlyPayment;
     }
   });
 
@@ -544,7 +584,22 @@ export function generatePayoffSchedule(
         ? radar.totalIncome
         : incomes.salary + (incomes.applePayIngresos || 0);
 
-    let extraPool = i === 0 ? firstMonthExtra + Math.max(0, current.marginVsBuffer) : recurringMonthlySurplus;
+    const monthSpecialEvents =
+      i === 0
+        ? current.specialExpensesTotal
+        : i === 1
+        ? radar.specialEvents
+        : (state.customSpecialExpenses || []).reduce(
+            (sum, exp) => sum + getSpecialExpenseContribution(exp, i, state.activeMonthKey),
+            0
+          );
+
+    let extraPool =
+      i === 0
+        ? firstMonthExtra + Math.max(0, current.marginVsBuffer)
+        : i === 1
+        ? recurringMonthlySurplus
+        : Math.max(0, recurringMonthlySurplus - monthSpecialEvents);
 
     // 1. Pagar cuotas obligatorias e intereses de deudas estructurales
     let totalDebtPaymentThisMonth = 0;
@@ -679,7 +734,7 @@ export function generatePayoffSchedule(
         cellPayment: Math.round(totalDebtPaymentThisMonth),
         uniPayment: 0,
         motoPayment: 0,
-        specialEvents: i === 0 ? current.specialExpensesTotal : i === 1 ? radar.specialEvents : 0,
+        specialEvents: Math.round(monthSpecialEvents),
         pocketBuffer: targetMonthlyBuffer,
         cellEndingBalance: Math.round(otherDebtsBalance),
         nuEndingBalance: Math.round(cardBalance),

@@ -2,7 +2,14 @@
 
 import React, { useState, useId } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { formatCop, simulateCustomExpense, calculateInstallmentPayment, getConsolidatedCards } from '@/domain/financialEngine';
+import {
+  formatCop,
+  simulateCustomExpense,
+  calculateInstallmentPayment,
+  getConsolidatedCards,
+  getMonthKeyFromDate,
+  getMonthLabelFromDate,
+} from '@/domain/financialEngine';
 import {
   Plus,
   Trash2,
@@ -52,7 +59,7 @@ export function SimuladorGastos() {
     cards.length > 0 ? 'NU' : 'DEBITO'
   );
   const [purchaseDay, setPurchaseDay] = useState<number>(10);
-  const [startMonth, setStartMonth] = useState<string>('NOV_2026');
+  const [startMonth, setStartMonth] = useState<string>(() => getMonthKeyFromDate(0));
   const [showAmortization, setShowAmortization] = useState(false);
   const [isSavedNotice, setIsSavedNotice] = useState(false);
 
@@ -431,10 +438,16 @@ export function SimuladorGastos() {
                   onChange={(e) => setStartMonth(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] text-xs font-mono"
                 >
-                  <option value="NOV_2026">Noviembre 2026</option>
-                  <option value="DIC_2026">Diciembre 2026 (Prima Legal)</option>
-                  <option value="ENE_2027">Enero 2027</option>
-                  <option value="FEB_2027">Febrero 2027</option>
+                  {[0, 1, 2, 3, 4, 5].map((offset) => {
+                    const key = getMonthKeyFromDate(offset);
+                    const label = getMonthLabelFromDate(offset);
+                    const tag = offset === 0 ? ' (Mes actual)' : offset === 1 ? ' (Próximo mes)' : ` (En ${offset} meses)`;
+                    return (
+                      <option key={key} value={key}>
+                        {label}{tag}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>

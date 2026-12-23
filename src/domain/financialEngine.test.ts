@@ -9,6 +9,7 @@ import {
   calculateInstallmentPayment,
   simulateCustomExpense,
   getConsolidatedCards,
+  getMonthKeyFromDate,
 } from './financialEngine';
 
 describe('Auditor y Motor Financiero', () => {
@@ -236,5 +237,45 @@ describe('Auditor y Motor Financiero', () => {
     expect(specific.targetId).toBe('debt-b');
     expect(specific.targetMonthsToZero).toBeLessThanOrEqual(2);
     expect(specific.rows[0].targetEndingBalance).toBe(0);
+  });
+
+  it('Asigna un evento programado a 2 meses exactamente al mes 2 sin afectar Hoy ni Próximo mes', () => {
+    const inTwoMonthsKey = getMonthKeyFromDate(2);
+    const stateWithFutureEvent = {
+      ...INITIAL_FINANCIAL_STATE,
+      isDemoSeed: false,
+      activeMonthKey: getMonthKeyFromDate(0),
+      targetMonthlyBuffer: 800000,
+      incomes: { salary: 4000000, savingsNov: 0, primaDic: 0, extras: 0 },
+      fixedExpenses: [
+        { id: 'f1', name: 'Casa', amount: 1000000, isActive: true, isPaid: false, paymentMethod: 'CASH' as const },
+      ],
+      customDebts: [],
+      cards: [],
+      nuStatements: [],
+      pocketExpenses: [],
+      customSpecialExpenses: [
+        {
+          id: 'ev-fut',
+          name: 'Paseo en 2 meses',
+          totalAmount: 1000000,
+          installments: 1,
+          monthlyPayment: 1000000,
+          interestRateMv: 0,
+          startMonth: inTwoMonthsKey,
+          totalWithInterest: 1000000,
+          remainingInstallments: 1,
+          createdAt: '2026-12-22',
+        },
+      ],
+    };
+
+    const curr = calculateCurrentMonth(stateWithFutureEvent);
+    const next = calculateNextMonthRadar(stateWithFutureEvent);
+    const sched = generatePayoffSchedule(stateWithFutureEvent);
+
+    expect(curr.specialExpensesTotal).toBe(0);
+    expect(next.specialEvents).toBe(0);
+    expect(sched.rows[2].specialEvents).toBe(1000000);
   });
 });

@@ -2,7 +2,14 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { calculateCurrentMonth, formatCop, getConsolidatedDebts } from '@/domain/financialEngine';
+import {
+  calculateCurrentMonth,
+  calculateInstallmentPayment,
+  formatCop,
+  getConsolidatedDebts,
+  getMonthKeyFromDate,
+  getMonthLabelFromDate,
+} from '@/domain/financialEngine';
 import { IncomeCategory } from '@/types/finance';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { Check, Coffee, Calculator, TrendingUp, ArrowRight } from 'lucide-react';
@@ -13,10 +20,10 @@ interface QuickAddSheetProps {
   onGoToSimulator: () => void;
 }
 
-type QuickTab = 'EXPENSE' | 'INCOME' | 'DEBT_PAY';
+type QuickTab = 'EXPENSE' | 'INCOME' | 'EVENT' | 'DEBT_PAY';
 
 export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddSheetProps) {
-  const { state, addPocketExpense, addIncomeEntry, applySavingsToDebt } = useFinance();
+  const { state, addPocketExpense, addIncomeEntry, addCustomSpecialExpense, applySavingsToDebt } = useFinance();
   const current = calculateCurrentMonth(state);
   const debts = getConsolidatedDebts(state).filter((d) => d.isActive);
   const availableSurplus = Math.max(0, current.marginVsBuffer) + (state.incomes.savingsDic || 0);
@@ -32,6 +39,10 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
 
   // Abono a deuda
   const [selectedDebtId, setSelectedDebtId] = useState<string>(debts[0]?.id || '');
+
+  // Evento / Gasto programado por mes
+  const [eventMonthKey, setEventMonthKey] = useState<string>(() => getMonthKeyFromDate(0));
+  const [eventInstallments, setEventInstallments] = useState<string>('1');
 
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
@@ -77,6 +88,25 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
     finishWithToast('¡Abono aplicado a deuda!');
   };
 
+  const handleSubmitEvent = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = Math.round(parseFloat(amountStr) || 0);
+    const inst = Math.max(1, Math.min(24, parseInt(eventInstallments, 10) || 1));
+    if (!desc.trim() || val <= 0) return;
+    const sim = calculateInstallmentPayment(val, inst, 0);
+    addCustomSpecialExpense({
+      name: desc.trim(),
+      totalAmount: val,
+      installments: inst,
+      monthlyPayment: sim.monthlyPayment,
+      interestRateMv: 0,
+      startMonth: eventMonthKey,
+      totalWithInterest: val,
+      remainingInstallments: inst,
+    });
+    finishWithToast('¡Evento programado!');
+  };
+
   return (
     <BottomSheet
       isOpen={isOpen}
@@ -85,12 +115,12 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
       subtitle={`Bolsillo hoy: ${formatCop(current.pocketAvailable)} · Excedente libre: ${formatCop(availableSurplus)}`}
     >
       <div className="space-y-4">
-        {/* Selector de 3 modos */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
+        {/* Selector de 4 modos */}
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
           <button
             type="button"
             onClick={() => setTab('EXPENSE')}
-            className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+            className={`min-h-[38px] rounded-xl text-[11px] font-semibold transition-all ${
               tab === 'EXPENSE'
                 ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
                 : 'text-[var(--text-secondary)]'
@@ -101,7 +131,7 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
           <button
             type="button"
             onClick={() => setTab('INCOME')}
-            className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+            className={`min-h-[38px] rounded-xl text-[11px] font-semibold transition-all ${
               tab === 'INCOME'
                 ? 'bg-[var(--accent-teal)] text-white'
                 : 'text-[var(--text-secondary)]'
@@ -111,14 +141,25 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
           </button>
           <button
             type="button"
+            onClick={() => setTab('EVENT')}
+            className={`min-h-[38px] rounded-xl text-[11px] font-semibold transition-all ${
+              tab === 'EVENT'
+                ? 'bg-[var(--accent-amber)] text-black'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            Evento
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('DEBT_PAY')}
-            className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+            className={`min-h-[38px] rounded-xl text-[11px] font-semibold transition-all ${
               tab === 'DEBT_PAY'
                 ? 'bg-[var(--accent-blue)] text-white'
                 : 'text-[var(--text-secondary)]'
             }`}
           >
-            Abono deuda
+            Abono
           </button>
         </div>
 
@@ -244,6 +285,75 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
                 <>
                   <TrendingUp className="w-4 h-4" />
                   <span>{incomeStatus === 'RECEIVED' ? 'Sumar ingreso al mes' : 'Guardar cuenta por cobrar'}</span>
+                </>
+              )}
+            </button>
+          </form>
+        )}
+
+        {tab === 'EVENT' && (
+          <form onSubmit={handleSubmitEvent} className="space-y-3">
+            <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+              Programa un gasto futuro (ej. Paseo familiar, SOAT, regalo) en el mes exacto en que se efectuará.
+            </p>
+            <input
+              type="text"
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              placeholder="Nombre del evento (ej. Paseo familiar)"
+              className="w-full min-h-[44px] px-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base text-[var(--text-primary)]"
+            />
+            <input
+              type="number"
+              inputMode="numeric"
+              value={amountStr}
+              onChange={(e) => setAmountStr(e.target.value)}
+              placeholder="Monto total COP"
+              className="w-full min-h-[44px] px-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base font-mono text-[var(--text-primary)]"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={eventMonthKey}
+                onChange={(e) => setEventMonthKey(e.target.value)}
+                className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
+              >
+                {[0, 1, 2, 3, 4, 5].map((offset) => {
+                  const key = getMonthKeyFromDate(offset);
+                  const label = getMonthLabelFromDate(offset);
+                  const tag = offset === 0 ? ' (Hoy)' : offset === 1 ? ' (Próx.)' : ` (+${offset}m)`;
+                  return (
+                    <option key={key} value={key}>
+                      {label}{tag}
+                    </option>
+                  );
+                })}
+              </select>
+              <select
+                value={eventInstallments}
+                onChange={(e) => setEventInstallments(e.target.value)}
+                className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
+              >
+                <option value="1">1 pago (Contado)</option>
+                <option value="2">2 cuotas</option>
+                <option value="3">3 cuotas</option>
+                <option value="6">6 cuotas</option>
+                <option value="12">12 cuotas</option>
+              </select>
+            </div>
+            <button
+              type="submit"
+              disabled={!desc.trim() || !amountStr || Number(amountStr) <= 0}
+              className="w-full min-h-[48px] rounded-2xl bg-[var(--accent-amber)] text-black font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-40"
+            >
+              {savedToast ? (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>{savedToast}</span>
+                </>
+              ) : (
+                <>
+                  <span>Programar evento</span>
+                  <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
