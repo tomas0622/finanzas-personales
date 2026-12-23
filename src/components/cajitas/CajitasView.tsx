@@ -16,6 +16,16 @@ import {
   Trash2,
 } from 'lucide-react';
 
+const CAJITA_LABELS: Record<CajitaType, string> = {
+  FIXED_MONTHLY: 'Fijo mensual',
+  FIXED_ACCUMULATIVE: 'Fijo acumulable',
+  POCKET: 'Bolsillo libre',
+  EVENT: 'Evento',
+  SINKING_FUND: 'Provisión',
+  GOAL: 'Meta',
+  CREDIT_CARD_RESERVE: 'Reserva tarjeta',
+};
+
 type FilterGroup = 'ALL' | 'FIXED' | 'POCKET_EVENT' | 'GOALS' | 'RESERVES';
 
 export function CajitasView() {
@@ -142,7 +152,7 @@ export function CajitasView() {
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] block">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)] font-medium block">
               Presupuesto Base Cero · {accounts.length} {accounts.length === 1 ? 'cuenta' : 'cuentas'}
             </span>
             <h2 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)] tracking-tight">
@@ -155,7 +165,7 @@ export function CajitasView() {
               type="button"
               onClick={handleOpenFundPreview}
               disabled={(state.unassignedBalance || 0) <= 0}
-              className="min-h-[40px] px-4 rounded-full bg-[var(--accent-teal)] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 active:scale-95 transition-all"
+              className="min-h-[40px] px-4 rounded-full bg-[var(--accent-blue)] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 active:scale-95 transition-all"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Fondear mes</span>
@@ -163,7 +173,7 @@ export function CajitasView() {
             <button
               type="button"
               onClick={() => setShowCreate((p) => !p)}
-              className="min-h-[40px] px-4 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition-all"
+              className="min-h-[40px] px-4 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition-all"
             >
               {showCreate ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
               <span>{showCreate ? 'Cerrar' : 'Nueva Cajita'}</span>
@@ -174,19 +184,19 @@ export function CajitasView() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
             <span className="text-[11px] text-[var(--text-secondary)] block">Saldo líquido en cuentas</span>
-            <span className="text-lg font-mono font-bold text-[var(--text-primary)] tabular-nums">
+            <span className="text-lg font-bold text-[var(--text-primary)] tabular-nums">
               {formatCop(invariant.sumAccounts)}
             </span>
           </div>
           <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
             <span className="text-[11px] text-[var(--text-secondary)] block">Disponible sin asignar</span>
-            <span className="text-lg font-mono font-bold text-[var(--accent-teal)] tabular-nums">
+            <span className="text-lg font-bold text-[var(--accent-teal)] tabular-nums">
               {formatCop(invariant.unassignedBalance)}
             </span>
           </div>
           <div className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
             <span className="text-[11px] text-[var(--text-secondary)] block">Total guardado en Cajitas</span>
-            <span className="text-lg font-mono font-bold text-[var(--accent-blue)] tabular-nums">
+            <span className="text-lg font-bold text-[var(--accent-blue)] tabular-nums">
               {formatCop(invariant.sumCajitas)}
             </span>
           </div>
@@ -195,7 +205,7 @@ export function CajitasView() {
         <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-tertiary)]">
           <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-teal)]" />
           <span>
-            Invariante contable: {invariant.ok ? 'Cuadrado al peso' : `Desfase de ${formatCop(invariant.delta)}`}
+            {invariant.ok ? 'Cuentas y Cajitas cuadradas al peso' : `Desfase pendiente: ${formatCop(invariant.delta)}`}
           </span>
         </div>
       </div>
@@ -412,7 +422,7 @@ export function CajitasView() {
             onClick={() => setFilter(tab.id)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all ${
               filter === tab.id
-                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-transparent'
+                ? 'bg-[var(--accent-blue)] text-white border-transparent'
                 : 'bg-[var(--surface-raised)] text-[var(--text-secondary)] border-[var(--border-primary)]'
             }`}
           >
@@ -438,49 +448,51 @@ export function CajitasView() {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)] block">
-                    {c.cajitaType}
+                  <span className="text-[11px] font-medium text-[var(--text-tertiary)] block">
+                    {CAJITA_LABELS[c.cajitaType] || c.cajitaType}
                   </span>
                   <h4 className="text-sm font-semibold text-[var(--text-primary)] truncate">{c.name}</h4>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Box className={`w-4 h-4 ${isNegative ? 'text-[var(--accent-rose)]' : 'text-[var(--accent-blue)]'}`} />
-                  {confirmDeleteCajitaId === c.id ? (
-                    <div className="flex items-center gap-1">
+                  {c.cajitaType !== 'POCKET' && !(c.cajitaType === 'CREDIT_CARD_RESERVE' && c.linkedCardId) && (
+                    confirmDeleteCajitaId === c.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteCajita(c.id);
+                            setConfirmDeleteCajitaId(null);
+                          }}
+                          className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--accent-rose)] text-white"
+                        >
+                          ¿Borrar?
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteCajitaId(null)}
+                          className="px-2 py-0.5 rounded-full text-[10px] bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-secondary)]"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => {
-                          deleteCajita(c.id);
-                          setConfirmDeleteCajitaId(null);
-                        }}
-                        className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--accent-rose)] text-white"
+                        aria-label={`Eliminar cajita ${c.name}`}
+                        onClick={() => setConfirmDeleteCajitaId(c.id)}
+                        className="p-1 rounded-full text-[var(--text-tertiary)] hover:text-[var(--accent-rose)]"
                       >
-                        ¿Borrar?
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteCajitaId(null)}
-                        className="px-2 py-0.5 rounded-full text-[10px] bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-secondary)]"
-                      >
-                        No
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={`Eliminar cajita ${c.name}`}
-                      onClick={() => setConfirmDeleteCajitaId(c.id)}
-                      className="p-1 rounded-full text-[var(--text-tertiary)] hover:text-[var(--accent-rose)]"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    )
                   )}
                 </div>
               </div>
 
               <div>
                 <span
-                  className={`text-xl font-mono font-bold tabular-nums block ${
+                  className={`text-xl font-bold tabular-nums block ${
                     isNegative ? 'text-[var(--accent-rose)]' : 'text-[var(--text-primary)]'
                   }`}
                 >
@@ -494,7 +506,7 @@ export function CajitasView() {
                         className={`h-full rounded-full ${isNegative ? 'bg-[var(--accent-rose)]' : 'bg-[var(--accent-teal)]'}`}
                       />
                     </div>
-                    <span className="text-[10px] font-mono text-[var(--text-tertiary)] block">
+                    <span className="text-[11px] tabular-nums text-[var(--text-tertiary)] block">
                       Meta: {formatCop(target)}
                     </span>
                   </div>

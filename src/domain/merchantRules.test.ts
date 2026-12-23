@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { applyExpenseWithMerchantRules, calculateUnusedFixedSurplus } from './merchantRules';
+import {
+  applyExpenseWithMerchantRules,
+  calculateUnusedFixedSurplus,
+  matchMerchantRule,
+  DEFAULT_IGNORED_KEYWORDS,
+} from './merchantRules';
 import { FixedExpense, MerchantRule } from '@/types/finance';
 
 const baseFixed: FixedExpense[] = [
@@ -120,5 +125,16 @@ describe('merchantRules domain helper', () => {
     ];
 
     expect(calculateUnusedFixedSurplus(fixedWithPartial)).toBe(40000);
+  });
+
+  it('filters merchant rules by optional minAmount and maxAmount ranges', () => {
+    const rangedRules: MerchantRule[] = [
+      { id: 'r-park', keyword: 'parqueadero', targetType: 'FIXED', fixedExpenseId: 'fx-1', minAmount: 9000, maxAmount: 13000 },
+    ];
+
+    expect(matchMerchantRule('Parqueadero Centro', 11000, rangedRules)?.id).toBe('r-park');
+    expect(matchMerchantRule('Parqueadero Centro', 5000, rangedRules)).toBeUndefined();
+    expect(matchMerchantRule('Parqueadero Centro', 20000, rangedRules)).toBeUndefined();
+    expect(DEFAULT_IGNORED_KEYWORDS).toContain('reversion');
   });
 });

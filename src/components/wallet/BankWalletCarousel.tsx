@@ -177,11 +177,8 @@ export function BankWalletCarousel({ compact = false }: BankWalletCarouselProps)
                   </div>
 
                   <div className="text-right">
-                    <span className="text-[10px] text-white/70 block font-mono">
-                      Corte {card.cutDay} · Pago {card.payDay}
-                    </span>
-                    <span className={`text-xs font-semibold ${bank.badgeTextClass}`}>
-                      Tocar para detalle
+                    <span className="text-[11px] text-white/80 block tabular-nums">
+                      Corte día {card.cutDay} · Pago día {card.payDay}
                     </span>
                   </div>
                 </div>

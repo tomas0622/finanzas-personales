@@ -10,7 +10,6 @@ import { GettingStartedGuideSheet } from '@/components/wallet/GettingStartedGuid
 import { FinanceEditorSheet } from '@/components/wallet/FinanceEditorSheet';
 import { HelpHubSheet } from '@/components/wallet/HelpHubSheet';
 import { BiometricLockGate } from '@/components/wallet/BiometricLockGate';
-import { MerchantRulesCard } from '@/components/wallet/MerchantRulesCard';
 import { GlobalToast } from '@/components/mobile/GlobalToast';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
 import { NuCardSection } from '@/components/revolut/NuCardSection';
@@ -19,6 +18,7 @@ import { CajitasView } from '@/components/cajitas/CajitasView';
 import { InicioV4 } from '@/components/cajitas/InicioV4';
 import { LedgerV4 } from '@/components/cajitas/LedgerV4';
 import { DebtAcceleratorCard } from '@/components/cajitas/DebtAcceleratorCard';
+import { Future12MView } from '@/components/cajitas/Future12MView';
 import { GeminiExportModal } from '@/components/revolut/GeminiExportModal';
 import { IPhoneShortcutsModal } from '@/components/revolut/IPhoneShortcutsModal';
 import { JsonGuideModal } from '@/components/revolut/JsonGuideModal';
@@ -57,7 +57,7 @@ function DashboardContent() {
   const [isGettingStartedOpen, setIsGettingStartedOpen] = useState(false);
   const [isIncomesEditorOpen, setIsIncomesEditorOpen] = useState(false);
   const [isHelpHubOpen, setIsHelpHubOpen] = useState(false);
-  const [tarjetaSubView, setTarjetaSubView] = useState<'CARDS' | 'DEBTS_SIM'>('CARDS');
+  const [tarjetaSubView, setTarjetaSubView] = useState<'CARDS' | 'FUTURO_12M' | 'DEBTS_SIM'>('CARDS');
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<MobileTabId>('hoy');
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
@@ -215,6 +215,10 @@ function DashboardContent() {
                   setTarjetaSubView('DEBTS_SIM');
                   handleSelectTab('tarjeta');
                 }}
+                onGoToFuture12M={() => {
+                  setTarjetaSubView('FUTURO_12M');
+                  handleSelectTab('tarjeta');
+                }}
               />
               <AccountsOnboardingModal />
             </motion.div>
@@ -243,17 +247,28 @@ function DashboardContent() {
               className="flex flex-col"
             >
               <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-5">
-                <div className="inline-flex p-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)]">
+                <div className="inline-flex flex-wrap p-1 rounded-2xl sm:rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] gap-1">
                   <button
                     type="button"
                     onClick={() => setTarjetaSubView('CARDS')}
                     className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
                       tarjetaSubView === 'CARDS'
-                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        ? 'bg-[var(--accent-blue)] text-white'
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
                     Mis Tarjetas y Cuotas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTarjetaSubView('FUTURO_12M')}
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      tarjetaSubView === 'FUTURO_12M'
+                        ? 'bg-[var(--accent-blue)] text-white'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Futuro (12m)
                   </button>
                   <button
                     type="button"
@@ -276,6 +291,10 @@ function DashboardContent() {
                   </div>
                   <NuCardSection />
                 </>
+              ) : tarjetaSubView === 'FUTURO_12M' ? (
+                <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 py-5">
+                  <Future12MView />
+                </div>
               ) : (
                 <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
                   <DebtAcceleratorCard />
@@ -296,7 +315,6 @@ function DashboardContent() {
               className="flex flex-col space-y-4"
             >
               <LedgerV4 />
-              <MerchantRulesCard />
 
               <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pb-6 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 <button

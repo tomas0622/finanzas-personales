@@ -2,7 +2,12 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { calculateInstallmentPayment, formatCop, getConsolidatedCards } from '@/domain/financialEngine';
+import {
+  calculateInstallmentPayment,
+  formatCop,
+  getConsolidatedCards,
+  getRemainingInstallmentsCount,
+} from '@/domain/financialEngine';
 import { Calendar, Clock, Layers, CreditCard, Plus, X } from 'lucide-react';
 
 export function NuCardSection() {
@@ -304,7 +309,8 @@ export function NuCardSection() {
           ) : (
             <div className="space-y-2.5">
               {purchases.map((p) => {
-                const remainingMonths = Math.max(1, p.totalInstallments - p.currentInstallment + 1);
+                const remainingMonths = getRemainingInstallmentsCount(p);
+                const isOneShot = p.totalInstallments === 1 && p.remainingBalance > 0;
                 return (
                   <div
                     key={p.id}
@@ -312,14 +318,17 @@ export function NuCardSection() {
                   >
                     <div>
                       <span className="text-sm font-semibold text-[var(--text-primary)] block">{p.merchant}</span>
-                      <span className="text-[11px] font-mono text-[var(--text-secondary)]">
-                        Cuota {p.currentInstallment} de {p.totalInstallments} · Restan {remainingMonths}m ·{' '}
-                        {p.interestRateMv === 0 ? '0% M.V.' : `~${p.interestRateMv}% M.V.`}
+                      <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                        {isOneShot
+                          ? 'Consumo 1 cuota · Próximo corte'
+                          : `Cuota ${p.currentInstallment} de ${p.totalInstallments} · ${remainingMonths === 1 ? 'Resta 1 mes' : `Restan ${remainingMonths} meses`} · ${
+                              p.interestRateMv === 0 ? '0% M.V.' : `~${p.interestRateMv}% M.V.`
+                            }`}
                       </span>
                     </div>
-                    <div className="text-right font-mono tabular-nums shrink-0">
+                    <div className="text-right tabular-nums shrink-0">
                       <span className="text-sm font-bold text-[var(--text-primary)] block">
-                        {formatCop(p.monthlyAmount)}/mes
+                        {isOneShot ? 'Pago único · Próximo corte' : `${formatCop(p.monthlyAmount)}/mes`}
                       </span>
                       <span className="text-[11px] text-[var(--text-tertiary)] block">
                         Saldo: {formatCop(p.remainingBalance)}

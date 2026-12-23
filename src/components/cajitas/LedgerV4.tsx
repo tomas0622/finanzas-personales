@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCop } from '@/domain/financialEngine';
-import { History, Search, Trash2, Layers, CalendarCheck2, Archive } from 'lucide-react';
+import { History, Search, Trash2, Layers, CalendarCheck2, Archive, ArrowLeftRight } from 'lucide-react';
 import { MonthClosingWizard } from './MonthClosingWizard';
 
 type TxFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'DEBT_PAYMENT';
@@ -66,7 +66,7 @@ export function LedgerV4() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar comercio o concepto..."
+                placeholder="Buscar movimiento..."
                 className="w-full min-h-[38px] pl-8 pr-3 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
               />
             </div>
@@ -97,7 +97,7 @@ export function LedgerV4() {
               onClick={() => setFilter(f.id)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium border ${
                 filter === f.id
-                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-transparent'
+                  ? 'bg-[var(--accent-blue)] text-white border-transparent'
                   : 'bg-[var(--surface-sunken)] text-[var(--text-secondary)] border-[var(--border-primary)]'
               }`}
             >
@@ -114,6 +114,7 @@ export function LedgerV4() {
           <div className="space-y-2">
             {filtered.map((tx) => {
               const isIncome = tx.kind === 'INCOME';
+              const isTransfer = tx.kind === 'TRANSFER';
               const canConvert1x = tx.kind === 'EXPENSE_CREDIT_1X' && Boolean(tx.cardId);
               return (
                 <div
@@ -123,19 +124,22 @@ export function LedgerV4() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
+                        {isTransfer && (
+                          <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
+                        )}
                         <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                           {tx.description}
                         </span>
-                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[var(--surface-raised)] border border-[var(--border-primary)] text-[var(--text-secondary)]">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--surface-raised)] border border-[var(--border-primary)] text-[var(--text-secondary)]">
                           {tx.source}
                         </span>
                         {tx.kind === 'EXPENSE_CREDIT_1X' && (
-                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent-blue-soft)] text-[var(--accent-blue)]">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent-blue-soft)] text-[var(--accent-blue)]">
                             1 cuota · Corte {tx.statementTarget === 'CURRENT' ? 'actual' : 'próximo'}
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] font-mono text-[var(--text-tertiary)] block mt-0.5">
+                      <span className="text-[11px] text-[var(--text-tertiary)] block mt-0.5">
                         {tx.date}
                         {tx.fromCajitaId ? ` · De: ${getBucketName(tx.fromCajitaId)}` : ''}
                         {tx.toCajitaId ? ` → ${getBucketName(tx.toCajitaId)}` : ''}
@@ -145,11 +149,15 @@ export function LedgerV4() {
 
                     <div className="flex items-center gap-2 shrink-0">
                       <span
-                        className={`text-xs font-mono font-bold tabular-nums ${
-                          isIncome ? 'text-[var(--accent-teal)]' : 'text-[var(--text-primary)]'
+                        className={`text-xs font-bold tabular-nums ${
+                          isIncome
+                            ? 'text-[var(--accent-teal)]'
+                            : isTransfer
+                            ? 'text-[var(--text-secondary)]'
+                            : 'text-[var(--text-primary)]'
                         }`}
                       >
-                        {isIncome ? '+' : '-'}
+                        {isIncome ? '+' : isTransfer ? '' : '-'}
                         {formatCop(tx.amount)}
                       </span>
 

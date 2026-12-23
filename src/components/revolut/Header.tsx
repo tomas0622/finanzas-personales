@@ -53,8 +53,8 @@ export function Header({ onOpenGeminiModal, onOpenJsonGuide, onOpenHelpHub }: He
             <h1 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-primary)] truncate">
               {state.appTitle}
             </h1>
-            <p className="text-[10px] sm:text-[11px] text-[var(--text-secondary)] truncate font-mono">
-              {state.currentMonthLabel || 'Mes actual'} · Cajitas
+            <p className="text-[11px] text-[var(--text-secondary)] truncate">
+              {state.currentMonthLabel || 'Este mes'} · Cajitas
             </p>
           </div>
         </div>

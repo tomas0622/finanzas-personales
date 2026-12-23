@@ -56,6 +56,8 @@ export interface MerchantRule {
   keyword: string;
   targetType: 'FIXED' | 'POCKET';
   fixedExpenseId?: string;
+  minAmount?: number;
+  maxAmount?: number;
 }
 
 export interface CreditPurchase {
@@ -266,6 +268,7 @@ export interface FinancialState {
   incomes: IncomesData;
   incomeEntries?: IncomeEntry[];
   merchantRules?: MerchantRule[];
+  ignoredKeywords?: string[];
   fixedExpenses: FixedExpense[];
   pocketExpenses: PocketExpense[]; // Gastos diarios sueltos
   specialExpenseNovMode: 1 | 3; // Gasto de $350k a 1 cuota o a 3 cuotas

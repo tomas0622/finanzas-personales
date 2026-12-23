@@ -1,10 +1,13 @@
 import { FinancialState } from '@/types/finance';
 import {
   calculateInstallmentPayment,
+  calculateNextMonthRadar,
   getConsolidatedCards,
   getConsolidatedDebts,
   getMonthLabelFromDate,
   getMonthlyEquivalent,
+  getRemainingInstallmentsCount,
+  getSpecialExpenseContribution,
 } from '@/domain/financialEngine';
 import { computeNetWorthV4 } from '@/domain/cajitasEngine';
 
@@ -14,11 +17,25 @@ export interface HealthAlertItem {
   title: string;
   detail: string;
   amountImpact?: number;
+  actionType?: 'SIMULATOR' | 'CAJITAS' | 'FUTURO';
+  actionLabel?: string;
+}
+
+export interface FutureMonthRow {
+  monthOffset: number;
+  monthLabel: string;
+  projectedIncome: number;
+  fixedAndSinkingAndPocket: number;
+  cardStatementsTotal: number;
+  debtQuotasTotal: number;
+  specialEventsTotal: number;
+  netBalance: number;
+  status: 'SURPLUS' | 'TIGHT' | 'DEFICIT';
+  freedNotes: string[];
 }
 
 export interface FinancialHealthReport {
   overallStatus: 'HEALTHY' | 'CAUTION' | 'ALERT';
-  // Bloque A: Termómetro de hoy
   dtiPct: number;
   monthlyIncome: number;
   monthlyDebtAndDeferredQuotas: number;
@@ -26,16 +43,121 @@ export interface FinancialHealthReport {
   annualInterestCost: number;
   highestInterestName: string;
   highestInterestMonthly: number;
+  highestInterestRateName: string;
+  highestInterestRateMv: number;
   savingsProgressPct: number;
   savingsProgressAmount: number;
-  // Bloque B: Radar 6-12 meses
   alerts: HealthAlertItem[];
-  // Bloque C: Blindaje y patrimonio
   essentialMonthlyCost: number;
   emergencyFundBalance: number;
   emergencyMonthsCovered: number;
   netWorth: number;
   netWorthDelta: number | null;
+}
+
+function formatCopSigned(val: number): string {
+  const rounded = Math.round(val);
+  const abs = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(Math.abs(rounded));
+  return rounded < 0 ? `-$${abs}` : `$${abs}`;
+}
+
+export function projectFuture12Months(
+  state: FinancialState,
+  scenario?: { extraMonthlyIncome?: number; extraMonthlyFixedExpense?: number }
+): FutureMonthRow[] {
+  const cards = getConsolidatedCards(state);
+  const debts = getConsolidatedDebts(state).filter((d) => d.isActive);
+  const cajitas = (state.cajitas || []).filter((c) => c.isActive);
+  const radar = calculateNextMonthRadar(state);
+
+  const baseSalary = state.incomes.salary || 0;
+  const fixedSum =
+    cajitas
+      .filter((c) => c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE')
+      .reduce((s, c) => s + (c.monthlyTarget || 0), 0) ||
+    (state.fixedExpenses || [])
+      .filter((f) => f.isActive)
+      .reduce((s, f) => s + getMonthlyEquivalent(f.amount, f.frequency), 0);
+
+  const sinkingMonthly = cajitas
+    .filter((c) => c.cajitaType === 'SINKING_FUND' && c.goalTarget && c.balance < c.goalTarget)
+    .reduce((s, c) => {
+      if (!c.targetDate) return s + Math.round((c.goalTarget! - c.balance) / 12);
+      const now = new Date();
+      const [y, m] = c.targetDate.split('-').map(Number);
+      const monthsLeft = Math.max(1, (y - now.getFullYear()) * 12 + (m - (now.getMonth() + 1)));
+      return s + Math.ceil((c.goalTarget! - c.balance) / monthsLeft);
+    }, 0);
+
+  const extraInc = scenario?.extraMonthlyIncome || 0;
+  const extraFx = scenario?.extraMonthlyFixedExpense || 0;
+  const buffer = state.targetMonthlyBuffer || 0;
+
+  const rows: FutureMonthRow[] = [];
+
+  for (let offset = 1; offset <= 12; offset++) {
+    const monthLabel = offset === 1 ? radar.nextMonthName : getMonthLabelFromDate(offset);
+    const projectedIncome =
+      (offset === 1 ? radar.totalIncome : baseSalary) + extraInc;
+
+    // Statements or running card installments at offset
+    const cardStatementsTotal =
+      offset === 1
+        ? radar.nuPaymentExpected
+        : cards.reduce((s, c) => {
+            if (c.statements?.[offset]?.minimumPayment !== undefined) {
+              return s + c.statements[offset].minimumPayment;
+            }
+            const activeInstallmentsSum = (c.purchases || []).reduce((ps, p) => {
+              const rem = getRemainingInstallmentsCount(p);
+              return offset <= rem ? ps + p.monthlyAmount : ps;
+            }, 0);
+            return s + activeInstallmentsSum;
+          }, 0);
+
+    // Debts still active at offset
+    const freedNotes: string[] = [];
+    const debtQuotasTotal = debts.reduce((s, d) => {
+      if (typeof d.remainingInstallments === 'number' && d.remainingInstallments > 0) {
+        if (offset === d.remainingInstallments + 1) {
+          freedNotes.push(`${d.name} finalizada (+${formatCopSigned(d.monthlyQuota)}/m)`);
+        }
+        if (offset > d.remainingInstallments) return s;
+      }
+      return s + getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency);
+    }, 0);
+
+    const specialEventsTotal =
+      offset === 1
+        ? radar.specialEvents
+        : (state.customSpecialExpenses || []).reduce(
+            (sum, exp) => sum + getSpecialExpenseContribution(exp, offset, state.activeMonthKey),
+            0
+          );
+
+    const fixedAndSinkingAndPocket = Math.round(fixedSum + sinkingMonthly + buffer + extraFx);
+    const totalOut =
+      fixedAndSinkingAndPocket + cardStatementsTotal + debtQuotasTotal + specialEventsTotal;
+    const netBalance = Math.round(projectedIncome - totalOut);
+
+    const status: FutureMonthRow['status'] =
+      netBalance < 0 ? 'DEFICIT' : netBalance < 200000 ? 'TIGHT' : 'SURPLUS';
+
+    rows.push({
+      monthOffset: offset,
+      monthLabel,
+      projectedIncome: Math.round(projectedIncome),
+      fixedAndSinkingAndPocket,
+      cardStatementsTotal: Math.round(cardStatementsTotal),
+      debtQuotasTotal: Math.round(debtQuotasTotal),
+      specialEventsTotal: Math.round(specialEventsTotal),
+      netBalance,
+      status,
+      freedNotes,
+    });
+  }
+
+  return rows;
 }
 
 export function computeFinancialHealthV4(state: FinancialState): FinancialHealthReport {
@@ -47,12 +169,14 @@ export function computeFinancialHealthV4(state: FinancialState): FinancialHealth
   const receivedTxIncome = txs
     .filter((t) => t.kind === 'INCOME' && t.status !== 'PENDING')
     .reduce((s, t) => s + t.amount, 0);
+  // New monthly income strictly excludes prior savings (savingsNov)
   const monthlyIncome = Math.max(
     1,
     state.incomes.salary + (state.incomes.extras || 0) + receivedTxIncome
   );
+  const baseSalary = Math.max(1, state.incomes.salary || monthlyIncome);
 
-  // Rule: DTI = fixed credit quotas + deferred (>1 installment) card quotas ONLY (excludes 1x purchases covered by Cajitas)
+  // Rule: DTI = fixed credit quotas + deferred (>1 installment) card quotas / base net monthly salary
   const fixedDebtQuotas = debts.reduce(
     (s, d) => s + getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency),
     0
@@ -66,53 +190,68 @@ export function computeFinancialHealthV4(state: FinancialState): FinancialHealth
     0
   );
   const monthlyDebtAndDeferredQuotas = Math.round(fixedDebtQuotas + deferredCardQuotas);
-  const dtiPct = Math.round((monthlyDebtAndDeferredQuotas / monthlyIncome) * 100);
+  const dtiPct = Math.round((monthlyDebtAndDeferredQuotas / baseSalary) * 100);
 
-  // Interest cost monthly & annual + top interest generator
+  // Interest cost monthly & annual + top cost (COP/month) + highest rate (% M.V.)
   let monthlyInterestCost = 0;
   let highestInterestName = 'Sin deudas con interés';
   let highestInterestMonthly = 0;
+  let highestInterestRateName = 'Sin tasa activa';
+  let highestInterestRateMv = 0;
 
   for (const d of debts) {
-    const rate = (d.interestRateMv || 0) / 100;
-    const intr = Math.round((d.remainingBalance || 0) * rate);
+    const ratePct = d.interestRateMv ?? (d.id === 'debt-cell' ? state.debts?.cellRateMv ?? 0 : 0);
+    const intr = Math.round((d.remainingBalance || 0) * (ratePct / 100));
     monthlyInterestCost += intr;
     if (intr > highestInterestMonthly) {
       highestInterestMonthly = intr;
       highestInterestName = d.name;
     }
+    if (d.remainingBalance > 0 && ratePct > highestInterestRateMv) {
+      highestInterestRateMv = ratePct;
+      highestInterestRateName = d.name;
+    }
   }
   for (const c of cards) {
     for (const p of c.purchases || []) {
-      const rate = (p.interestRateMv || 0) / 100;
-      const intr = Math.round((p.remainingBalance || 0) * rate);
+      const ratePct = p.interestRateMv || 0;
+      const intr = Math.round((p.remainingBalance || 0) * (ratePct / 100));
       monthlyInterestCost += intr;
       if (intr > highestInterestMonthly) {
         highestInterestMonthly = intr;
         highestInterestName = `${p.merchant} (${c.alias})`;
       }
+      if (p.remainingBalance > 0 && ratePct > highestInterestRateMv) {
+        highestInterestRateMv = ratePct;
+        highestInterestRateName = `${p.merchant} (${c.alias})`;
+      }
     }
   }
   const annualInterestCost = monthlyInterestCost * 12;
 
-  // Progress of the month: savings in GOAL/EMERGENCY_FUND + extra capital debt payments (excludes CREDIT_CARD_RESERVE)
-  const goalTransfers = txs
-    .filter((t) => {
-      if (t.kind !== 'TRANSFER') return false;
-      const dest = cajitas.find((c) => c.id === t.toCajitaId);
-      return dest?.cajitaType === 'GOAL' || dest?.goalRole === 'EMERGENCY_FUND';
-    })
-    .reduce((s, t) => s + t.amount, 0);
+  // Progress of the month: net savings in GOAL/EMERGENCY_FUND (deposits - withdrawals) + extraordinary debt capital payments
+  const netGoalSavings = txs
+    .filter((t) => t.kind === 'TRANSFER')
+    .reduce((sum, t) => {
+      const toGoal = cajitas.find((c) => c.id === t.toCajitaId);
+      const fromGoal = cajitas.find((c) => c.id === t.fromCajitaId);
+      const toIsGoal = toGoal?.cajitaType === 'GOAL' || toGoal?.goalRole === 'EMERGENCY_FUND';
+      const fromIsGoal = fromGoal?.cajitaType === 'GOAL' || fromGoal?.goalRole === 'EMERGENCY_FUND';
+      if (toIsGoal && !fromIsGoal) return sum + t.amount;
+      if (fromIsGoal && !toIsGoal) return sum - t.amount;
+      return sum;
+    }, 0);
   const extraDebtPays =
     txs.filter((t) => t.kind === 'DEBT_PAYMENT').reduce((s, t) => s + t.amount, 0) +
     debts.reduce((s, d) => s + (d.extraPaymentThisMonth || 0), 0);
-  const savingsProgressAmount = Math.round(goalTransfers + extraDebtPays);
+  const savingsProgressAmount = Math.max(0, Math.round(netGoalSavings + extraDebtPays));
   const savingsProgressPct = Math.min(100, Math.round((savingsProgressAmount / monthlyIncome) * 100));
 
-  // Emergency Fund: "1 month" = essential Cajitas ONLY; balance = EMERGENCY_FUND Cajita ONLY
-  const essentialMonthlyCost = cajitas
+  // Emergency Fund: "1 month essential" = essential Cajitas + mandatory credit quotas
+  const essentialCajitasCost = cajitas
     .filter((c) => c.isEssential)
     .reduce((s, c) => s + (c.monthlyTarget || 0), 0);
+  const essentialMonthlyCost = Math.round(essentialCajitasCost + fixedDebtQuotas);
   const emergencyFundBalance = cajitas
     .filter((c) => c.goalRole === 'EMERGENCY_FUND')
     .reduce((s, c) => s + Math.max(0, c.balance), 0);
@@ -121,13 +260,46 @@ export function computeFinancialHealthV4(state: FinancialState): FinancialHealth
       ? Number((emergencyFundBalance / essentialMonthlyCost).toFixed(1))
       : 0;
 
-  // Net worth + delta vs previous snapshot
   const nw = computeNetWorthV4(state);
   const prevSnap = (state.monthlySnapshots || [])[0];
   const netWorthDelta = prevSnap ? nw.netWorth - prevSnap.netWorth : null;
 
-  // 6-12 month actionable alerts (risk + positive)
+  // 6-12 month alerts (mandatory risks + precise positives without +1 bug)
   const alerts: HealthAlertItem[] = [];
+  const futureRows = projectFuture12Months(state);
+
+  for (const row of futureRows) {
+    if (row.netBalance < 0) {
+      alerts.push({
+        id: `risk-deficit-${row.monthOffset}`,
+        kind: 'RISK',
+        title: `Déficit proyectado en ${row.monthLabel}: ${formatCopSigned(row.netBalance)}`,
+        detail: `Tus compromisos más el bolsillo proyectan un faltante de ${formatCopSigned(Math.abs(row.netBalance))}.`,
+        amountImpact: row.netBalance,
+        actionType: 'FUTURO',
+        actionLabel: 'Simular ajuste',
+      });
+    }
+  }
+
+  // Card minimum coverage gaps
+  for (const card of cards) {
+    const minDue = card.statements?.[0]?.minimumPayment ?? card.minimumPayment ?? 0;
+    const reserve = cajitas.find((c) => c.cajitaType === 'CREDIT_CARD_RESERVE' && c.linkedCardId === card.id);
+    const reservedBal = Math.max(0, reserve?.balance || 0);
+    if (minDue > 0 && reservedBal < minDue) {
+      const pct = Math.round((reservedBal / minDue) * 100);
+      alerts.push({
+        id: `risk-card-${card.id}`,
+        kind: 'RISK',
+        title: `Cobertura baja en ${card.alias}: ${pct}% de ${formatCopSigned(minDue)}`,
+        detail: `Faltan ${formatCopSigned(minDue - reservedBal)} en tu Reserva antes del pago del día ${card.payDay}.`,
+        amountImpact: minDue - reservedBal,
+        actionType: 'CAJITAS',
+        actionLabel: 'Fondear Reserva',
+      });
+    }
+  }
 
   for (const c of cajitas) {
     if (c.cajitaType === 'SINKING_FUND' && c.goalTarget && c.balance < c.goalTarget) {
@@ -135,8 +307,10 @@ export function computeFinancialHealthV4(state: FinancialState): FinancialHealth
         id: `risk-sf-${c.id}`,
         kind: 'RISK',
         title: `Provisión pendiente: ${c.name}`,
-        detail: `Te faltan ${c.goalTarget - c.balance > 0 ? `$${(c.goalTarget - c.balance).toLocaleString('es-CO')}` : '$0'}${c.targetDate ? ` antes de ${c.targetDate}` : ''}. Fondea mensualmente para evitar descuadres.`,
+        detail: `Faltan ${formatCopSigned(c.goalTarget - c.balance)}${c.targetDate ? ` para ${c.targetDate}` : ''}.`,
         amountImpact: c.goalTarget - c.balance,
+        actionType: 'CAJITAS',
+        actionLabel: 'Guardar en provisión',
       });
     }
   }
@@ -146,46 +320,37 @@ export function computeFinancialHealthV4(state: FinancialState): FinancialHealth
       alerts.push({
         id: `pos-debt-${d.id}`,
         kind: 'POSITIVE',
-        title: `¡${d.name} termina pronto!`,
-        detail: `Solo le quedan ${d.remainingInstallments} cuotas; al terminar liberarás flujo mensual para tus metas.`,
+        title: `¡${d.name} termina en ${d.remainingInstallments} cuotas!`,
+        detail: `Al terminar liberarás ${formatCopSigned(d.monthlyQuota)}/mes para acelerar otra deuda o meta.`,
         amountImpact: d.monthlyQuota,
+        actionType: 'SIMULATOR',
+        actionLabel: 'Asignar flujo liberado',
       });
     }
   }
 
   for (const c of cards) {
     for (const p of c.purchases || []) {
-      const rem = p.totalInstallments - p.currentInstallment + 1;
+      const rem = getRemainingInstallmentsCount(p);
       if (rem > 0 && rem <= 2 && p.totalInstallments > 1) {
         alerts.push({
           id: `pos-cp-${p.id}`,
           kind: 'POSITIVE',
-          title: `Cuota por terminar: ${p.merchant}`,
-          detail: `Quedan ${rem} cuotas en ${c.alias}; liberarás esa cuota mensual pronto.`,
+          title: `${p.merchant} (${c.alias}): ${rem === 1 ? '1 cuota restante' : `${rem} cuotas restantes`}`,
+          detail: `Al finalizar liberarás ${formatCopSigned(p.monthlyAmount)}/mes de tu extracto.`,
           amountImpact: p.monthlyAmount,
+          actionType: 'SIMULATOR',
+          actionLabel: 'Asignar flujo liberado',
         });
       }
     }
   }
 
-  const fixedSum = cajitas
-    .filter((c) => c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE')
-    .reduce((s, c) => s + (c.monthlyTarget || 0), 0);
-  const baseSurplus = monthlyIncome - (fixedSum + monthlyDebtAndDeferredQuotas + (state.targetMonthlyBuffer || 0));
-  if (baseSurplus < 0) {
-    alerts.unshift({
-      id: 'risk-base-deficit',
-      kind: 'RISK',
-      title: 'Flujo base mensual ajustado',
-      detail: `Con tu salario base actual te faltan $${Math.abs(Math.round(baseSurplus)).toLocaleString('es-CO')} para cubrir fijos, cuotas y tu bolsillo meta.`,
-      amountImpact: baseSurplus,
-    });
-  }
-
+  const hasDeficitAlert = futureRows.some((r) => r.netBalance < 0);
   const overallStatus: FinancialHealthReport['overallStatus'] =
-    dtiPct > 35 || baseSurplus < 0
+    dtiPct > 35 || hasDeficitAlert
       ? 'ALERT'
-      : dtiPct > 30 || emergencyMonthsCovered < 1
+      : dtiPct >= 28 || emergencyMonthsCovered < 1
       ? 'CAUTION'
       : 'HEALTHY';
 
@@ -198,6 +363,8 @@ export function computeFinancialHealthV4(state: FinancialState): FinancialHealth
     annualInterestCost,
     highestInterestName,
     highestInterestMonthly,
+    highestInterestRateName,
+    highestInterestRateMv,
     savingsProgressPct,
     savingsProgressAmount,
     alerts,
@@ -225,6 +392,8 @@ export interface ViabilityResult {
   totalInterestCost: number;
   dtiBefore: number;
   dtiAfter: number;
+  tightestMonthLabel: string;
+  tightestMonthDelta: number;
   monthsToSaveCash: number;
   monthsComparison: {
     monthLabel: string;
@@ -239,40 +408,56 @@ export function simulatePurchaseViabilityV4(
 ): ViabilityResult {
   const health = computeFinancialHealthV4(state);
   const sim = calculateInstallmentPayment(input.amount, Math.max(1, input.installments), input.rateMv);
-  const cajitas = (state.cajitas || []).filter((c) => c.isActive);
-  const fixedSum = cajitas
-    .filter((c) => c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE')
-    .reduce((s, c) => s + (c.monthlyTarget || 0), 0);
-  const baseCommitted = fixedSum + health.monthlyDebtAndDeferredQuotas + (state.targetMonthlyBuffer || 0);
-  const baseFree = health.monthlyIncome - baseCommitted;
+  const futureRows = projectFuture12Months(state);
 
   const monthsComparison: ViabilityResult['monthsComparison'] = [];
   let minAfter = Infinity;
+  let tightestMonthLabel = futureRows[0]?.monthLabel || getMonthLabelFromDate(1);
+  let tightestMonthDelta = 0;
 
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 12; i++) {
+    const row = futureRows[i];
+    const freeBefore = row ? row.netBalance : Math.round(health.monthlyIncome - health.essentialMonthlyCost);
+    const offsetForCheck = i + 1; // offset 1..12
     const isHit =
-      i >= input.startOffsetMonths &&
-      i < input.startOffsetMonths + Math.max(1, input.installments);
+      offsetForCheck >= Math.max(1, input.startOffsetMonths + 1) &&
+      offsetForCheck < Math.max(1, input.startOffsetMonths + 1) + Math.max(1, input.installments);
     const extraCost = isHit ? (input.installments === 1 ? input.amount : sim.monthlyPayment) : 0;
-    const freeAfter = Math.round(baseFree - extraCost);
-    minAfter = Math.min(minAfter, freeAfter);
-    monthsComparison.push({
-      monthLabel: getMonthLabelFromDate(i),
-      freeBefore: Math.round(baseFree),
-      freeAfter,
-    });
+    const freeAfter = Math.round(freeBefore - extraCost);
+
+    if (freeAfter < minAfter) {
+      minAfter = freeAfter;
+      tightestMonthLabel = row?.monthLabel || getMonthLabelFromDate(offsetForCheck);
+      tightestMonthDelta = freeAfter;
+    }
+
+    if (i < 6) {
+      monthsComparison.push({
+        monthLabel: row?.monthLabel || getMonthLabelFromDate(offsetForCheck),
+        freeBefore,
+        freeAfter,
+      });
+    }
   }
 
   const extraDtiQuota = input.paymentType === 'CARD' && input.installments > 1 ? sim.monthlyPayment : 0;
   const dtiAfter = Math.round(
-    ((health.monthlyDebtAndDeferredQuotas + extraDtiQuota) / Math.max(1, health.monthlyIncome)) * 100
+    ((health.monthlyDebtAndDeferredQuotas + extraDtiQuota) / Math.max(1, state.incomes.salary || health.monthlyIncome)) * 100
   );
 
   const verdict: ViabilityResult['verdict'] =
-    minAfter >= 0 ? 'VIABLE' : minAfter >= -(state.targetMonthlyBuffer || 0) ? 'VIABLE_WITH_ADJUSTMENT' : 'NOT_VIABLE';
+    minAfter >= 0
+      ? 'VIABLE'
+      : minAfter >= -(state.targetMonthlyBuffer || 0)
+      ? 'VIABLE_WITH_ADJUSTMENT'
+      : 'NOT_VIABLE';
 
-  const monthlySavingCapacity = Math.max(50000, baseFree);
-  const monthsToSaveCash = Math.max(1, Math.ceil(input.amount / monthlySavingCapacity));
+  const positiveSurpluses = futureRows.map((r) => r.netBalance).filter((v) => v > 0);
+  const avgSaving =
+    positiveSurpluses.length > 0
+      ? positiveSurpluses.reduce((a, b) => a + b, 0) / positiveSurpluses.length
+      : Math.max(50000, health.monthlyIncome * 0.15);
+  const monthsToSaveCash = Math.max(1, Math.ceil(input.amount / avgSaving));
 
   return {
     verdict,
@@ -281,6 +466,8 @@ export function simulatePurchaseViabilityV4(
     totalInterestCost: sim.totalInterest,
     dtiBefore: health.dtiPct,
     dtiAfter,
+    tightestMonthLabel,
+    tightestMonthDelta,
     monthsToSaveCash,
     monthsComparison,
   };
@@ -327,7 +514,7 @@ export function simulateDebtAccelerationV4(
       name: d.name,
       balance: d.remainingBalance,
       quota: Math.max(1, getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency)),
-      rateMv: (d.interestRateMv || 0) / 100,
+      rateMv: ((d.interestRateMv ?? (d.id === 'debt-cell' ? state.debts?.cellRateMv ?? 0 : 0)) || 0) / 100,
     })),
     ...cards.flatMap((c) =>
       (c.purchases || [])
@@ -366,7 +553,9 @@ export function simulateDebtAccelerationV4(
         } else if (strategy === 'SNOWBALL') {
           ordered.sort((a, b) => a.balance - b.balance);
         } else if (strategy === 'CUSTOM' && options.targetDebtId) {
-          ordered.sort((a, b) => (a.id === options.targetDebtId ? -1 : b.id === options.targetDebtId ? 1 : b.rateMv - a.rateMv));
+          ordered.sort((a, b) =>
+            a.id === options.targetDebtId ? -1 : b.id === options.targetDebtId ? 1 : b.rateMv - a.rateMv
+          );
         }
 
         for (const target of ordered) {
@@ -400,14 +589,17 @@ export function simulateDebtAccelerationV4(
   )[0];
 
   const firstMonthRecommendation = orderedFirst
-    ? `Prioriza "${orderedFirst.name}" (${(orderedFirst.rateMv * 100).toFixed(2)}% M.V.) para ahorrar ~${formatCop(Math.max(0, base.totalInterest - strat.totalInterest))} en intereses.`
+    ? `Prioriza "${orderedFirst.name}" (${(orderedFirst.rateMv * 100).toFixed(2)}% M.V.) para ahorrar ${formatCopSigned(Math.max(0, base.totalInterest - strat.totalInterest))} en intereses.`
     : 'No tienes deudas activas con interés.';
 
-  const curvePoints = Array.from({ length: Math.min(6, Math.max(base.balancesByMonth.length, strat.balancesByMonth.length)) }, (_, i) => ({
-    monthLabel: getMonthLabelFromDate(i).split(' ')[0].slice(0, 3),
-    baseBalance: base.balancesByMonth[i] ?? 0,
-    strategyBalance: strat.balancesByMonth[i] ?? 0,
-  }));
+  const curvePoints = Array.from(
+    { length: Math.min(6, Math.max(base.balancesByMonth.length, strat.balancesByMonth.length)) },
+    (_, i) => ({
+      monthLabel: getMonthLabelFromDate(i).split(' ')[0].slice(0, 3),
+      baseBalance: base.balancesByMonth[i] ?? 0,
+      strategyBalance: strat.balancesByMonth[i] ?? 0,
+    })
+  );
 
   return {
     strategy: options.strategy,
@@ -421,12 +613,4 @@ export function simulateDebtAccelerationV4(
     firstMonthRecommendation,
     curvePoints,
   };
-}
-
-function formatCop(val: number): string {
-  return new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency: 'COP',
-    maximumFractionDigits: 0,
-  }).format(val);
 }

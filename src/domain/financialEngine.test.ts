@@ -10,6 +10,8 @@ import {
   simulateCustomExpense,
   getConsolidatedCards,
   getMonthKeyFromDate,
+  getRemainingInstallmentsCount,
+  formatCop,
 } from './financialEngine';
 
 describe('Auditor y Motor Financiero', () => {
@@ -277,5 +279,37 @@ describe('Auditor y Motor Financiero', () => {
     expect(curr.specialExpensesTotal).toBe(0);
     expect(next.specialEvents).toBe(0);
     expect(sched.rows[2].specialEvents).toBe(1000000);
+  });
+
+  it('Calcula cuotas restantes sin error +1, formatea negativos como -$X y simula pago mínimo realista', () => {
+    // 1 de 4 ya facturada => restan 3 cuotas (no 4)
+    expect(getRemainingInstallmentsCount({ totalInstallments: 4, currentInstallment: 1, remainingBalance: 515850 })).toBe(3);
+    // 1 de 24 => restan 23 cuotas
+    expect(getRemainingInstallmentsCount({ totalInstallments: 24, currentInstallment: 1, remainingBalance: 1000000 })).toBe(23);
+    // 5 de 24 => restan 19 cuotas
+    expect(getRemainingInstallmentsCount({ totalInstallments: 24, currentInstallment: 5, remainingBalance: 800000 })).toBe(19);
+    // 2 de 3 => resta 1 cuota
+    expect(getRemainingInstallmentsCount({ totalInstallments: 3, currentInstallment: 2, remainingBalance: 21308 })).toBe(1);
+    // Compra a 1 cuota con saldo pendiente => 1 cuota en próximo corte
+    expect(getRemainingInstallmentsCount({ totalInstallments: 1, currentInstallment: 1, remainingBalance: 834679 })).toBe(1);
+
+    // Formato negativo estándar -$4.084.000
+    expect(formatCop(-4084000)).toBe('-$4.084.000');
+
+    const debtState = {
+      ...INITIAL_FINANCIAL_STATE,
+      isDemoSeed: false,
+      incomes: { salary: 4000000, savingsNov: 0, primaDic: 0, extras: 0 },
+      fixedExpenses: [],
+      customDebts: [
+        { id: 'c-cel', name: 'Celular', monthlyQuota: 224000, remainingBalance: 2221000, interestRateMv: 1.75, extraPaymentThisMonth: 0, isActive: true },
+      ],
+      cards: [],
+      nuStatements: [],
+      pocketExpenses: [],
+    };
+    const sched = generatePayoffSchedule(debtState);
+    // Pagando solo $224k/mes con 1.75% MV sobre $2.221.000 toma ~11 meses, jamás 5
+    expect(sched.minPayMonthsToZero).toBeGreaterThanOrEqual(10);
   });
 });

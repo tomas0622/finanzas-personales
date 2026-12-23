@@ -1,14 +1,16 @@
 import { FinancialState, IncomeCategory, IncomeEntry } from '@/types/finance';
 import { getConsolidatedCards } from '@/domain/financialEngine';
-import { applyExpenseWithMerchantRules } from '@/domain/merchantRules';
+import {
+  applyExpenseWithMerchantRules,
+  DEFAULT_IGNORED_KEYWORDS,
+  matchMerchantRule,
+} from '@/domain/merchantRules';
 import {
   recordExpenseCashV4,
   recordExpenseCredit1xV4,
   recordIncomeV4,
 } from '@/domain/cajitasEngine';
 import { migrateV3ToV4 } from '@/domain/stateMigrator';
-
-const IGNORE_OR_REFUND_KEYWORDS = ['reversion', 'reversión', 'devolucion', 'devolución', 'pago tarjeta', 'abono tc'];
 
 export interface ShortcutExpenseInput {
   amount: number;
@@ -39,8 +41,12 @@ export function ingestExpenseFromShortcut(
 ): ShortcutExpenseResult {
   const state = migrateV3ToV4(rawState);
   const lowerDesc = input.description.trim().toLowerCase();
+  const ignoredList =
+    state.ignoredKeywords && state.ignoredKeywords.length > 0
+      ? state.ignoredKeywords
+      : DEFAULT_IGNORED_KEYWORDS;
 
-  if (IGNORE_OR_REFUND_KEYWORDS.some((kw) => lowerDesc.includes(kw))) {
+  if (ignoredList.some((kw) => kw.trim() && lowerDesc.includes(kw.trim().toLowerCase()))) {
     return {
       state,
       ignored: true,
@@ -65,9 +71,7 @@ export function ingestExpenseFromShortcut(
   });
 
   // 2. Find destination Cajita (matched fixed Cajita or Pocket Cajita)
-  const matchedRule = (state.merchantRules || []).find(
-    (r) => r.keyword.trim() && lowerDesc.includes(r.keyword.trim().toLowerCase())
-  );
+  const matchedRule = matchMerchantRule(input.description, input.amount, state.merchantRules);
   const targetFixedCajita =
     matchedRule?.targetType === 'FIXED' && matchedRule.fixedExpenseId
       ? (state.cajitas || []).find((c) => c.linkedFixedId === matchedRule.fixedExpenseId)

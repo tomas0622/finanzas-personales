@@ -24,6 +24,7 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
+import { MerchantRulesCard } from './MerchantRulesCard';
 
 interface HelpHubSheetProps {
   isOpen: boolean;
@@ -269,6 +270,9 @@ export function HelpHubSheet({
             </button>
           ))}
         </div>
+
+        {/* Reglas automáticas de Apple Pay y Siri */}
+        <MerchantRulesCard />
 
         {/* Instalar como App en iPhone */}
         <div className="p-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-primary)] space-y-1.5">

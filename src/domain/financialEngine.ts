@@ -1,4 +1,11 @@
-import { FinancialState, CreditCardAccount, CustomDebtItem, SpecialExpenseDynamic } from '@/types/finance';
+import { FinancialState, CreditCardAccount, CreditPurchase, CustomDebtItem, SpecialExpenseDynamic } from '@/types/finance';
+
+export function getRemainingInstallmentsCount(p: CreditPurchase): number {
+  if (p.totalInstallments <= 1) {
+    return p.remainingBalance > 0 ? 1 : 0;
+  }
+  return Math.max(0, p.totalInstallments - p.currentInstallment);
+}
 
 export function getMonthlyEquivalent(amount: number, frequency?: 'MONTHLY' | 'BIWEEKLY'): number {
   return frequency === 'BIWEEKLY' ? amount * 2 : amount;
@@ -203,9 +210,10 @@ export function getMonthLabelFromDate(offsetMonths = 0): string {
 
 export function formatCop(amount: number): string {
   const rounded = Math.round(amount);
-  return '$' + new Intl.NumberFormat('es-CO', {
+  const absFormatted = new Intl.NumberFormat('es-CO', {
     maximumFractionDigits: 0,
-  }).format(rounded);
+  }).format(Math.abs(rounded));
+  return rounded < 0 ? `-$${absFormatted}` : `$${absFormatted}`;
 }
 
 /**
@@ -536,10 +544,6 @@ export function generatePayoffSchedule(
 
   let minOnlyBalance = activeDebts.reduce((sum, d) => sum + (d.remainingBalance || 0), 0);
 
-  const monthlyDebtQuota = activeDebts.reduce(
-    (sum, d) => sum + getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency),
-    0
-  );
   const firstMonthExtra = activeDebts.reduce((sum, d) => sum + (d.extraPaymentThisMonth || 0), 0);
   const fixedAmt = fixedExpenses
     .filter((f) => f.isActive)
@@ -550,13 +554,6 @@ export function generatePayoffSchedule(
   const recurringMonthlySurplus = Math.max(0, radar.surplusForCellExtra);
 
   const totalOtherStart = activeDebts.reduce((sum, d) => sum + (d.remainingBalance || 0), 0);
-  const weightedRateMv =
-    totalOtherStart > 0
-      ? activeDebts.reduce(
-          (sum, d) => sum + (d.remainingBalance || 0) * ((d.interestRateMv ?? debts?.cellRateMv ?? 0) / 100),
-          0
-        ) / totalOtherStart
-      : (debts?.cellRateMv || 0) / 100;
 
   const totalCardsStart = cards.reduce((sum, c) => sum + (c.totalDebt || 0), 0);
 
@@ -669,35 +666,34 @@ export function generatePayoffSchedule(
       }
     }
 
-    // 4. Simular escenario solo-mínimos para comparar intereses ahorrados
-    const minInterest = minOnlyBalance > 0 ? minOnlyBalance * weightedRateMv : 0;
-    const minPrincipal = Math.max(0, monthlyDebtQuota - minInterest);
-    minOnlyBalance = Math.max(0, minOnlyBalance - minPrincipal);
-
-    if (selectedTarget) {
-      if (selectedTarget.kind === 'DEBT') {
-        const minBal = debtMinBalances[selectedTarget.id] || 0;
-        if (minBal > 0) {
-          const r = (selectedTarget.rateMv || 0) / 100;
-          const intr = minBal * r;
-          targetMinInterest += intr;
-          const p = Math.min(minBal + intr, Math.max(selectedTarget.monthlyQuota, 1));
-          debtMinBalances[selectedTarget.id] = Math.max(0, minBal + intr - p);
-          if (debtMinBalances[selectedTarget.id] === 0 && targetMinOnlyMonthsToZero === -1) {
-            targetMinOnlyMonthsToZero = i + 1;
-          }
+    // 4. Simular escenario solo-mínimos deuda por deuda (usando cada cuota y tasa real)
+    for (const d of activeDebts) {
+      const mBal = debtMinBalances[d.id] || 0;
+      if (mBal <= 0) continue;
+      const r = (d.interestRateMv ?? debts?.cellRateMv ?? 0) / 100;
+      const intr = mBal * r;
+      const q = Math.max(1, getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency));
+      const p = Math.min(mBal + intr, q);
+      debtMinBalances[d.id] = Math.max(0, mBal + intr - p);
+      if (selectedTarget?.kind === 'DEBT' && selectedTarget.id === d.id) {
+        targetMinInterest += intr;
+        if (debtMinBalances[d.id] === 0 && targetMinOnlyMonthsToZero === -1) {
+          targetMinOnlyMonthsToZero = i + 1;
         }
-      } else {
-        const rawCardId = selectedTarget.id.replace(/^card:/, '');
-        const minBal = cardMinBalances[rawCardId] || 0;
-        if (minBal > 0) {
-          const intr = minBal * 0.021;
-          targetMinInterest += intr;
-          const p = Math.min(minBal, Math.max(selectedTarget.monthlyQuota, 1));
-          cardMinBalances[rawCardId] = Math.max(0, minBal - p);
-          if (cardMinBalances[rawCardId] === 0 && targetMinOnlyMonthsToZero === -1) {
-            targetMinOnlyMonthsToZero = i + 1;
-          }
+      }
+    }
+    minOnlyBalance = Object.values(debtMinBalances).reduce((s, v) => s + v, 0);
+
+    if (selectedTarget?.kind === 'CARD') {
+      const rawCardId = selectedTarget.id.replace(/^card:/, '');
+      const minBal = cardMinBalances[rawCardId] || 0;
+      if (minBal > 0) {
+        const intr = minBal * 0.021;
+        targetMinInterest += intr;
+        const p = Math.min(minBal, Math.max(selectedTarget.monthlyQuota, 1));
+        cardMinBalances[rawCardId] = Math.max(0, minBal - p);
+        if (cardMinBalances[rawCardId] === 0 && targetMinOnlyMonthsToZero === -1) {
+          targetMinOnlyMonthsToZero = i + 1;
         }
       }
     }
@@ -749,11 +745,22 @@ export function generatePayoffSchedule(
     if (otherDebtsBalance === 0 && cardBalance === 0 && minOnlyBalance === 0 && i >= 4) break;
   }
 
+  const maxPurchaseMonths = cards.reduce(
+    (mx, c) =>
+      Math.max(
+        mx,
+        ...(c.purchases || []).map((p) => getRemainingInstallmentsCount(p))
+      ),
+    0
+  );
+  const resolvedNuMonths =
+    totalCardsStart <= 0 ? 0 : Math.max(nuMonthsToZero === -1 ? 36 : nuMonthsToZero, maxPurchaseMonths);
+
   return {
     rows,
     cellMonthsToZero: cellMonthsToZero === -1 ? 36 : cellMonthsToZero,
     minPayMonthsToZero: minPayMonthsToZero === -1 ? 36 : minPayMonthsToZero,
-    nuMonthsToZero: nuMonthsToZero === -1 ? 36 : nuMonthsToZero,
+    nuMonthsToZero: resolvedNuMonths,
     targetId: selectedTarget?.id || 'AUTO_AVALANCHE',
     targetName: selectedTarget?.name || 'Deudas activas',
     targetInitialBalance: Math.round(selectedTarget?.initialBalance || totalOtherStart),

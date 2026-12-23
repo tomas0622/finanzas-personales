@@ -7,6 +7,7 @@ import {
   generatePayoffSchedule,
   getConsolidatedCards,
   getConsolidatedDebts,
+  getMonthlyEquivalent,
   formatCop,
 } from '@/domain/financialEngine';
 import { DebtPaymentSource } from '@/types/finance';
@@ -25,7 +26,7 @@ import {
 } from 'lucide-react';
 
 export function DebtFutureSummary() {
-  const { state, applySavingsToDebt, deleteDebtPayment } = useFinance();
+  const { state, applySavingsToDebt, deleteDebtPayment, updateCustomDebt } = useFinance();
   const schedule = generatePayoffSchedule(state);
   const current = calculateCurrentMonth(state);
   const cards = getConsolidatedCards(state);
@@ -34,7 +35,10 @@ export function DebtFutureSummary() {
 
   const totalCardDebt = cards.reduce((sum, c) => sum + c.totalDebt, 0);
   const totalOtherDebtBalance = debtsList.reduce((sum, d) => sum + d.remainingBalance, 0);
-  const totalMonthlyQuotas = debtsList.reduce((sum, d) => sum + d.monthlyQuota + d.extraPaymentThisMonth, 0);
+  const totalMonthlyQuotas = debtsList.reduce(
+    (sum, d) => sum + getMonthlyEquivalent(d.monthlyQuota, d.frequency),
+    0
+  );
 
   const surplusAvail = Math.max(0, current.marginVsBuffer);
   const savingsAvail = Math.max(0, state.incomes.savingsDic || 0);
@@ -140,34 +144,60 @@ export function DebtFutureSummary() {
                 key={d.id}
                 className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-3"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <span className="text-sm font-semibold text-[var(--text-primary)] block truncate">
                       {d.name}
                     </span>
-                    <span className="text-[11px] font-mono text-[var(--text-secondary)]">
-                      Cuota: {formatCop(d.monthlyQuota)}/m · Tasa: {d.interestRateMv ?? 0}% M.V.
-                      {d.extraPaymentThisMonth > 0 ? ` · Abonado mes: ${formatCop(d.extraPaymentThisMonth)}` : ''}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)] tabular-nums mt-0.5">
+                      <span>Cuota: {formatCop(d.monthlyQuota)}/m</span>
+                      <span>·</span>
+                      <label className="inline-flex items-center gap-1">
+                        <span>Tasa:</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min={0}
+                          value={d.interestRateMv ?? 0}
+                          onChange={(e) =>
+                            updateCustomDebt(d.id, {
+                              interestRateMv: Math.max(0, parseFloat(e.target.value) || 0),
+                            })
+                          }
+                          aria-label={`Tasa M.V. de ${d.name}`}
+                          className="w-14 px-1.5 py-0.5 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-primary)] text-center tabular-nums text-[11px]"
+                        />
+                        <span>% M.V.</span>
+                      </label>
+                      {d.extraPaymentThisMonth > 0 && (
+                        <span>· Abonado mes: {formatCop(d.extraPaymentThisMonth)}</span>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0">
                     <div className="text-right">
                       <span className="text-[10px] text-[var(--text-tertiary)] block">Saldo</span>
-                      <span className="text-sm font-mono font-bold text-[var(--text-primary)] tabular-nums">
-                        {formatCop(d.remainingBalance)}
+                      <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
+                        {d.remainingBalance === 0 ? '$0' : formatCop(d.remainingBalance)}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPayingDebtId(isPaying ? null : d.id);
-                        setPayAmountStr('');
-                      }}
-                      className="min-h-[36px] px-3.5 rounded-full bg-[var(--accent-blue)] text-white text-xs font-semibold flex items-center gap-1 active:scale-95 transition-all"
-                    >
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                      <span>{isPaying ? 'Cerrar' : 'Abonar'}</span>
-                    </button>
+                    {d.remainingBalance === 0 ? (
+                      <span className="px-2.5 py-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] text-[11px] font-medium text-[var(--text-secondary)]">
+                        Cuota compartida
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayingDebtId(isPaying ? null : d.id);
+                          setPayAmountStr('');
+                        }}
+                        className="min-h-[36px] px-3.5 rounded-full bg-[var(--accent-blue)] text-white text-xs font-semibold flex items-center gap-1 active:scale-95 transition-all"
+                      >
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        <span>{isPaying ? 'Cerrar' : 'Abonar'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

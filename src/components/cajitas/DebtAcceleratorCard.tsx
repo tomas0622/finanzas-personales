@@ -33,7 +33,7 @@ export function DebtAcceleratorCard() {
         </div>
         <div>
           <h3 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] tracking-tight">
-            Acelerador de Deudas (Sandbox)
+            Acelerador de Deudas (Simulador)
           </h3>
           <p className="text-xs text-[var(--text-secondary)]">
             Simula sin alterar tus datos reales cuánto tiempo e intereses ahorras combinando créditos y compras con interés.
@@ -57,7 +57,7 @@ export function DebtAcceleratorCard() {
             onClick={() => setStrategy(s.id)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all ${
               strategy === s.id
-                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-transparent'
+                ? 'bg-[var(--accent-blue)] text-white border-transparent'
                 : 'bg-[var(--surface-sunken)] text-[var(--text-secondary)] border-[var(--border-primary)]'
             }`}
           >

@@ -17,6 +17,7 @@ import {
   MerchantRule,
   Cajita,
   LiquidAccount,
+  PersonalAsset,
 } from '@/types/finance';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from '@/domain/jsonValidator';
@@ -114,6 +115,9 @@ interface FinanceContextType {
   convertCredit1xToInstallments: (txId: string, installments: number, rateMv: number) => void;
   payCreditCardFromReserve: (cardId: string, accountId: string | undefined, amount: number) => void;
   closeMonth: (options: CloseMonthOptions) => void;
+  addPersonalAsset: (asset: Omit<PersonalAsset, 'id'>) => void;
+  deletePersonalAsset: (assetId: string) => void;
+  updateIgnoredKeywords: (keywords: string[]) => void;
   toggleProvisionCreditFixedInFuture: () => void;
   rolloverNewMonth: () => void;
   startFromScratch: () => void;
@@ -1206,6 +1210,43 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const addPersonalAsset = useCallback(
+    (asset: Omit<PersonalAsset, 'id'>) => {
+      const created: PersonalAsset = {
+        ...asset,
+        id: `ast-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      };
+      setState((prev) => ({
+        ...prev,
+        assets: [...(prev.assets || []), created],
+      }));
+      showToast(`Bien "${asset.name}" guardado`, 'success');
+    },
+    [showToast]
+  );
+
+  const deletePersonalAsset = useCallback(
+    (assetId: string) => {
+      setState((prev) => ({
+        ...prev,
+        assets: (prev.assets || []).filter((a) => a.id !== assetId),
+      }));
+      showToast('Bien eliminado del patrimonio', 'info');
+    },
+    [showToast]
+  );
+
+  const updateIgnoredKeywords = useCallback(
+    (keywords: string[]) => {
+      setState((prev) => ({
+        ...prev,
+        ignoredKeywords: keywords.map((k) => k.trim().toLowerCase()).filter(Boolean),
+      }));
+      showToast('Palabras ignoradas actualizadas', 'success');
+    },
+    [showToast]
+  );
+
   return (
     <FinanceContext.Provider
       value={{
@@ -1264,6 +1305,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         convertCredit1xToInstallments,
         payCreditCardFromReserve,
         closeMonth,
+        addPersonalAsset,
+        deletePersonalAsset,
+        updateIgnoredKeywords,
         toggleProvisionCreditFixedInFuture,
         rolloverNewMonth,
         startFromScratch,

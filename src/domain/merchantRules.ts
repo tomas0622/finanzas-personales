@@ -21,6 +21,30 @@ export interface ApplyMerchantRuleResult {
   excessToPocket: number;
 }
 
+export const DEFAULT_IGNORED_KEYWORDS = [
+  'reversion',
+  'reversión',
+  'devolucion',
+  'devolución',
+  'pago tarjeta',
+  'abono tc',
+];
+
+export function matchMerchantRule(
+  description: string,
+  amount: number,
+  rules?: MerchantRule[]
+): MerchantRule | undefined {
+  const lowerDesc = description.trim().toLowerCase();
+  return (rules || []).find((r) => {
+    const kw = r.keyword.trim().toLowerCase();
+    if (!kw || !lowerDesc.includes(kw)) return false;
+    if (typeof r.minAmount === 'number' && r.minAmount > 0 && amount < r.minAmount) return false;
+    if (typeof r.maxAmount === 'number' && r.maxAmount > 0 && amount > r.maxAmount) return false;
+    return true;
+  });
+}
+
 /**
  * Applies merchant auto-classification rules against fixed expenses.
  * Accumulates `spentAmount` up to the fixed budget and routes only any
@@ -29,10 +53,7 @@ export interface ApplyMerchantRuleResult {
 export function applyExpenseWithMerchantRules(
   input: ApplyMerchantRuleInput
 ): ApplyMerchantRuleResult {
-  const lowerDesc = input.description.trim().toLowerCase();
-  const matchedRule = (input.merchantRules || []).find(
-    (r) => r.keyword.trim() && lowerDesc.includes(r.keyword.trim().toLowerCase())
-  );
+  const matchedRule = matchMerchantRule(input.description, input.amount, input.merchantRules);
 
   if (matchedRule && matchedRule.targetType === 'FIXED' && matchedRule.fixedExpenseId) {
     const target = input.fixedExpenses.find((f) => f.id === matchedRule.fixedExpenseId);

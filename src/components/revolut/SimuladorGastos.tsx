@@ -4,12 +4,14 @@ import React, { useState, useId } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import {
   formatCop,
-  simulateCustomExpense,
   calculateInstallmentPayment,
   getConsolidatedCards,
   getMonthKeyFromDate,
   getMonthLabelFromDate,
+  getSpecialExpenseStartOffset,
 } from '@/domain/financialEngine';
+import { simulatePurchaseViabilityV4 } from '@/domain/healthAndSimulators';
+import { CopAmountInput } from '@/components/ui/CopAmountInput';
 import {
   Plus,
   Trash2,
@@ -47,14 +49,15 @@ const CATEGORIES: CategoryOption[] = [
 ];
 
 export function SimuladorGastos() {
-  const { state, addCustomSpecialExpense, deleteCustomSpecialExpense, setActiveCard } = useFinance();
+  const { state, addCustomSpecialExpense, deleteCustomSpecialExpense, setActiveCard, createCajita } = useFinance();
 
   const cards = getConsolidatedCards(state);
   const [selectedCategory, setSelectedCategory] = useState<string>('TECH');
   const [name, setName] = useState('Compra / Gasto simulado');
   const [amountStr, setAmountStr] = useState('350000');
   const [installments, setInstallments] = useState<number>(cards.length > 0 ? 3 : 1);
-  const [rateMv, setRateMv] = useState<number>(0);
+  const [rateMv, setRateMv] = useState<number>(cards.length > 0 ? 2.1 : 0);
+  const [zeroInterest, setZeroInterest] = useState<boolean>(false);
   const [paymentVehicle, setPaymentVehicle] = useState<'NU' | 'CREDITO' | 'DEBITO'>(
     cards.length > 0 ? 'NU' : 'DEBITO'
   );
@@ -67,30 +70,32 @@ export function SimuladorGastos() {
   const activeCard = cards.find((c) => c.id === state.activeCardId) || cards[0];
   const cutDay = activeCard?.cutDay || 15;
   const payDay = activeCard?.payDay || 4;
+  const effectiveRate = paymentVehicle === 'DEBITO' || installments === 1 || zeroInterest ? 0 : rateMv;
+  const startOffsetMonths = getSpecialExpenseStartOffset(startMonth, state.activeMonthKey);
 
   // Regla de corte de la tarjeta seleccionada
   const nuStatementTarget = purchaseDay <= cutDay
     ? { statement: `Próximo extracto (${activeCard?.alias || 'Tarjeta'})`, payDate: `Día ${payDay} del mes siguiente`, note: `Entra en el corte del día ${cutDay}` }
     : { statement: `Extracto subsiguiente (${activeCard?.alias || 'Tarjeta'})`, payDate: `Día ${payDay} del mes subsiguiente`, note: `Después del corte ${cutDay}: hasta ~45 días antes del primer pago` };
 
-  const simulation = simulateCustomExpense(state, {
+  const simulation = simulatePurchaseViabilityV4(state, {
     name,
-    totalAmount: amount,
+    amount,
     installments,
-    interestRateMv: rateMv,
-    startMonth,
+    rateMv: effectiveRate,
+    startOffsetMonths,
+    paymentType: paymentVehicle === 'DEBITO' ? 'CASH' : 'CARD',
   });
 
   // Comparador de Cuotas Lado a Lado (1 vs 3 vs 6 vs 12)
   const comparisons = [1, 3, 6, 12].map((cuotas) => {
-    const rate = paymentVehicle === 'DEBITO' || cuotas === 1 ? 0 : rateMv;
+    const rate = paymentVehicle === 'DEBITO' || cuotas === 1 || zeroInterest ? 0 : (rateMv || 2.1);
     const calc = calculateInstallmentPayment(amount, cuotas, rate);
     return {
       cuotas,
       monthly: calc.monthlyPayment,
       total: calc.totalWithInterest,
       interest: calc.totalInterest,
-      isViable: state.targetMonthlyBuffer <= 800000,
     };
   });
 
@@ -103,9 +108,10 @@ export function SimuladorGastos() {
   const handleSelectVehicle = (vehicle: 'NU' | 'CREDITO' | 'DEBITO') => {
     setPaymentVehicle(vehicle);
     if (vehicle === 'NU') {
-      setRateMv(0); // Nu a pocas cuotas o promocional suele ser 0% o configurable
+      setRateMv(zeroInterest ? 0 : 2.1);
     } else if (vehicle === 'CREDITO') {
-      setRateMv(1.75); // Tasa crédito celular / consumo
+      setRateMv(1.75);
+      setZeroInterest(false);
     } else {
       setRateMv(0);
       setInstallments(1);
@@ -116,14 +122,14 @@ export function SimuladorGastos() {
     e.preventDefault();
     if (amount <= 0 || !name.trim()) return;
 
-    const { monthlyPayment, totalWithInterest } = calculateInstallmentPayment(amount, installments, rateMv);
+    const { monthlyPayment, totalWithInterest } = calculateInstallmentPayment(amount, installments, effectiveRate);
 
     addCustomSpecialExpense({
       name: name.trim(),
       totalAmount: amount,
       installments,
       monthlyPayment,
-      interestRateMv: rateMv,
+      interestRateMv: effectiveRate,
       startMonth,
       totalWithInterest,
       remainingInstallments: installments,
@@ -131,6 +137,18 @@ export function SimuladorGastos() {
 
     setIsSavedNotice(true);
     setTimeout(() => setIsSavedNotice(false), 2800);
+  };
+
+  const handleConvertToGoalCajita = () => {
+    if (amount <= 0 || !name.trim()) return;
+    createCajita({
+      name: name.trim(),
+      cajitaType: 'GOAL',
+      balance: 0,
+      goalTarget: amount,
+      annualYieldEa: 9.25,
+      isActive: true,
+    });
   };
 
   const nameInputId = useId();
@@ -241,13 +259,12 @@ export function SimuladorGastos() {
                 <label htmlFor={amountInputId} className="block text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-2 font-medium">
                   Monto Total (COP)
                 </label>
-                <input
+                <CopAmountInput
                   id={amountInputId}
-                  type="number"
                   value={amountStr}
-                  onChange={(e) => setAmountStr(e.target.value)}
-                  placeholder="350000"
-                  className="w-full px-4 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono text-sm focus:border-[var(--accent-blue)] transition-colors"
+                  onValueChange={setAmountStr}
+                  placeholder="350.000"
+                  className="w-full px-4 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] text-sm focus:border-[var(--accent-blue)] transition-colors"
                 />
               </div>
             </div>
@@ -452,25 +469,50 @@ export function SimuladorGastos() {
               </div>
             </div>
 
-            {/* Botón de Registro en el Plan */}
-            <div className="pt-2 flex items-center justify-between">
-              <div>
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {paymentVehicle !== 'DEBITO' && installments > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextZero = !zeroInterest;
+                      setZeroInterest(nextZero);
+                      setRateMv(nextZero ? 0 : 2.1);
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                      zeroInterest
+                        ? 'bg-[var(--accent-teal-soft)] border-[var(--accent-teal)] text-[var(--accent-teal)]'
+                        : 'bg-[var(--surface-sunken)] border-[var(--border-primary)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Sin interés (0%)
+                  </button>
+                )}
                 {isSavedNotice && (
                   <span className="text-[var(--accent-teal)] text-xs flex items-center gap-1.5 font-semibold">
                     <CheckCircle2 className="w-4 h-4" />
-                    ¡Gasto registrado en tu plan financiero!
+                    ¡Registrado en tu plan!
                   </span>
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={handleRegisterExpense}
-                className="h-[44px] px-6 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 shadow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Agregar al presupuesto</span>
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleConvertToGoalCajita}
+                  className="h-[42px] px-4 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-active)] active:scale-95 transition-all"
+                >
+                  Convertir en Cajita de Meta
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRegisterExpense}
+                  className="h-[42px] px-5 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 shadow-sm"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Agregar al presupuesto</span>
+                </button>
+              </div>
             </div>
 
           </div>
@@ -482,51 +524,57 @@ export function SimuladorGastos() {
             <div className="bg-[var(--surface-raised)] border border-[var(--border-primary)] rounded-[26px] p-6 space-y-5 shadow-sm">
               <div className="flex items-center justify-between pb-4 border-b border-[var(--border-primary)]">
                 <div>
-                  <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-secondary)] block font-medium">
+                  <span className="text-xs uppercase tracking-wider text-[var(--text-secondary)] block font-medium">
                     Cuota Mensual Resultante
                   </span>
-                  <div className="text-3xl font-mono font-black text-[var(--text-primary)] mt-1">
+                  <div className="text-3xl font-bold tabular-nums text-[var(--text-primary)] mt-1">
                     {formatCop(simulation.monthlyPayment)}
                     <span className="text-xs text-[var(--text-secondary)] font-normal ml-1">
-                      {installments === 1 ? 'total único' : `/mes x ${installments}c`}
+                      {installments === 1 ? 'pago único' : `/mes × ${installments} cuotas`}
                     </span>
                   </div>
                 </div>
 
-                <div className="text-right">
-                  <span className="text-[11px] font-mono text-[var(--text-secondary)] block">Total a Pagar</span>
-                  <span className="text-sm font-mono font-bold text-[var(--text-primary)]">
+                <div className="text-right tabular-nums">
+                  <span className="text-[11px] text-[var(--text-secondary)] block">Total a pagar</span>
+                  <span className="text-sm font-bold text-[var(--text-primary)]">
                     {formatCop(simulation.totalWithInterest)}
                   </span>
-                  {simulation.totalInterest > 0 && (
-                    <span className="text-[10px] font-mono text-[#F59E0B] block">
-                      (+{formatCop(simulation.totalInterest)} interés)
+                  {simulation.totalInterestCost > 0 && (
+                    <span className="text-[10px] text-[#F59E0B] block">
+                      (+{formatCop(simulation.totalInterestCost)} interés)
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Veredicto de Liquidez del Asesor */}
+              {/* Veredicto de Viabilidad sobre 6-12 meses */}
               <div className={`p-4 rounded-2xl border ${
-                simulation.impactNov.meetsGoal
+                simulation.verdict === 'VIABLE'
                   ? 'bg-[var(--accent-teal-soft)] border-[var(--accent-teal)]/30 text-[var(--accent-teal)]'
+                  : simulation.verdict === 'VIABLE_WITH_ADJUSTMENT'
+                  ? 'bg-[var(--accent-amber-soft)] border-[var(--accent-amber)]/35 text-[var(--accent-amber)]'
                   : 'bg-[var(--accent-rose-soft)] border-[var(--accent-rose)]/30 text-[var(--accent-rose)]'
               }`}>
                 <div className="flex items-center gap-2 mb-1">
-                  {simulation.impactNov.meetsGoal ? (
+                  {simulation.verdict === 'VIABLE' ? (
                     <ShieldCheck className="w-4 h-4 text-[var(--accent-teal)]" />
                   ) : (
-                    <AlertTriangle className="w-4 h-4 text-[var(--accent-rose)]" />
+                    <AlertTriangle className="w-4 h-4" />
                   )}
-                  <span className="text-xs font-bold uppercase tracking-wider font-mono">
-                    {simulation.impactNov.meetsGoal ? 'Decisión Financiera Viable' : 'Riesgo de Liquidez'}
+                  <span className="text-xs font-bold uppercase tracking-wider">
+                    {simulation.verdict === 'VIABLE'
+                      ? 'Viable (12 meses sin déficit)'
+                      : simulation.verdict === 'VIABLE_WITH_ADJUSTMENT'
+                      ? 'Viable con ajuste'
+                      : 'No viable (genera déficit)'}
                   </span>
                 </div>
 
-                <p className="text-xs text-[var(--text-primary)] leading-relaxed mt-1">
-                  {simulation.impactNov.meetsGoal
-                    ? `Te quedarán ${formatCop(simulation.impactNov.freeMoney)} libres en el mes, superando tu meta intocable de $800.000 con holgura.`
-                    : `Tu dinero libre caería a ${formatCop(simulation.impactNov.freeMoney)}, quedando por debajo de tu meta de $800.000 intocables.`}
+                <p className="text-xs text-[var(--text-primary)] leading-relaxed mt-1 tabular-nums">
+                  {simulation.verdict === 'VIABLE'
+                    ? `Incluso en tu mes más ajustado (${simulation.tightestMonthLabel}) te quedan +${formatCop(simulation.tightestMonthDelta)} sobre tu bolsillo meta. O ahorrándolo de contado lo compras en ${simulation.monthsToSaveCash} meses sin intereses.`
+                    : `En ${simulation.tightestMonthLabel} quedarías en ${formatCop(simulation.tightestMonthDelta)} tras cubrir fijos y bolsillo. Puedes diferir a más cuotas o convertirlo en Cajita de Meta (${simulation.monthsToSaveCash} meses sin intereses).`}
                 </p>
               </div>
 
@@ -586,24 +634,26 @@ export function SimuladorGastos() {
                 <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
                   {Array.from({ length: installments }).map((_, idx) => {
                     const cuotaNum = idx + 1;
-                    const monthlyInterest = rateMv > 0 ? (amount / installments) * (rateMv / 100) : 0;
+                    const monthlyInterest = effectiveRate > 0 ? (amount / installments) * (effectiveRate / 100) : 0;
                     const principal = amount / installments;
                     return (
-                      <div key={cuotaNum} className="flex items-center justify-between text-xs font-mono p-2 rounded-lg bg-[var(--surface-sunken)]">
+                      <div key={cuotaNum} className="flex items-center justify-between text-xs tabular-nums p-2 rounded-lg bg-[var(--surface-sunken)]">
                         <div>
                           <span className="font-semibold text-[var(--text-primary)] block">Cuota {cuotaNum} de {installments}</span>
                           <span className="text-[10px] text-[var(--text-tertiary)]">Cap: {formatCop(principal)}</span>
                         </div>
                         <div className="text-center">
                           <span className="text-[11px] text-[var(--text-secondary)] block">
-                            {rateMv > 0 ? `+${formatCop(monthlyInterest)} int` : '0% int'}
+                            {effectiveRate > 0 ? `+${formatCop(monthlyInterest)} int` : '0% int'}
                           </span>
                         </div>
                         <div className="text-right">
                           <span className="font-bold text-[var(--text-primary)] block">
                             {formatCop(simulation.monthlyPayment)}
                           </span>
-                          <span className="text-[9px] text-[var(--accent-teal)] font-semibold">✓ $800k OK</span>
+                          <span className={`text-[9px] font-semibold ${simulation.verdict === 'VIABLE' ? 'text-[var(--accent-teal)]' : 'text-[var(--accent-amber)]'}`}>
+                            {simulation.verdict === 'VIABLE' ? 'Viable' : 'Ajustar'}
+                          </span>
                         </div>
                       </div>
                     );

@@ -14,9 +14,10 @@ interface InicioV4Props {
   onGoToCards: () => void;
   onGoToMovements: () => void;
   onGoToSimulator: () => void;
+  onGoToFuture12M: () => void;
 }
 
-export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSimulator }: InicioV4Props) {
+export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSimulator, onGoToFuture12M }: InicioV4Props) {
   const { state, payCreditCardFromReserve } = useFinance();
   const [forceAccountsModal, setForceAccountsModal] = useState(false);
   const [isHealthOpen, setIsHealthOpen] = useState(false);
@@ -50,10 +51,10 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] block">
-              {state.currentMonthLabel || 'Mes actual'} · {accounts.length} {accounts.length === 1 ? 'cuenta' : 'cuentas'}
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-secondary)] font-medium block">
+              {state.currentMonthLabel || 'Este mes'} · {accounts.length} {accounts.length === 1 ? 'cuenta' : 'cuentas'}
             </span>
-            <h2 className="text-3xl sm:text-4xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums mt-1">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums mt-1">
               {formatCop(invariant.sumAccounts)}
             </h2>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
@@ -73,7 +74,7 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
             <button
               type="button"
               onClick={onGoToCajitas}
-              className="min-h-[40px] px-4 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition-all"
+              className="min-h-[40px] px-4 rounded-full bg-[var(--accent-blue)] text-white text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition-all"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Ir a Cajitas / Fondear</span>
@@ -84,7 +85,7 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
             <span className="text-[11px] text-[var(--text-secondary)] block">Disponible sin asignar</span>
-            <span className="text-xl font-mono font-bold text-[var(--accent-teal)] tabular-nums block mt-0.5">
+            <span className="text-xl font-bold text-[var(--accent-teal)] tabular-nums block mt-0.5">
               {formatCop(invariant.unassignedBalance)}
             </span>
             <span className="text-[11px] text-[var(--text-tertiary)] block mt-0.5">
@@ -94,7 +95,7 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
 
           <div className="p-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
             <span className="text-[11px] text-[var(--text-secondary)] block">Guardado en Cajitas ({cajitas.filter((c) => c.isActive).length})</span>
-            <span className="text-xl font-mono font-bold text-[var(--accent-blue)] tabular-nums block mt-0.5">
+            <span className="text-xl font-bold text-[var(--accent-blue)] tabular-nums block mt-0.5">
               {formatCop(invariant.sumCajitas)}
             </span>
             <span className="text-[11px] text-[var(--text-tertiary)] block mt-0.5">
@@ -115,12 +116,12 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
               <Wallet className="w-4 h-4 text-[var(--accent-teal)]" />
               Bolsillo Libre
             </span>
-            <span className="text-[11px] font-mono text-[var(--text-tertiary)]">
+            <span className="text-[11px] tabular-nums text-[var(--text-tertiary)]">
               Ritmo: {formatCop(dailySafe)}/día
             </span>
           </div>
           <span
-            className={`text-2xl font-mono font-bold tabular-nums block ${
+            className={`text-2xl font-bold tabular-nums block ${
               pocketBalance < 0 ? 'text-[var(--accent-rose)]' : 'text-[var(--text-primary)]'
             }`}
           >
@@ -142,9 +143,9 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
               <CreditCard className="w-4 h-4 text-[var(--accent-blue)]" />
               Cobertura Próximo Pago Tarjetas
             </span>
-            <span className="text-xs font-mono font-bold text-[var(--accent-blue)]">{cardCoveragePct}%</span>
+            <span className="text-xs font-bold tabular-nums text-[var(--accent-blue)]">{cardCoveragePct}%</span>
           </div>
-          <div className="flex items-baseline justify-between font-mono">
+          <div className="flex items-baseline justify-between tabular-nums">
             <span className="text-xl font-bold text-[var(--text-primary)]">
               {formatCop(totalReservedForCards)}
             </span>
@@ -233,6 +234,8 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
         isOpen={isHealthOpen}
         onClose={() => setIsHealthOpen(false)}
         onGoToSimulator={onGoToSimulator}
+        onGoToCajitas={onGoToCajitas}
+        onGoToFuture12M={onGoToFuture12M}
       />
     </div>
   );

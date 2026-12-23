@@ -3,6 +3,7 @@ import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { applyInitialBankAccounts, migrateV3ToV4 } from './stateMigrator';
 import {
   computeFinancialHealthV4,
+  projectFuture12Months,
   simulateDebtAccelerationV4,
   simulatePurchaseViabilityV4,
 } from './healthAndSimulators';
@@ -33,6 +34,7 @@ describe('healthAndSimulators v4', () => {
           purchases: [
             { id: 'p-1', merchant: 'Rappi 1x', monthlyAmount: 100000, totalInstallments: 1, currentInstallment: 1, interestRateMv: 0, remainingBalance: 100000 },
             { id: 'p-2', merchant: 'Amazon', monthlyAmount: 200000, totalInstallments: 6, currentInstallment: 2, interestRateMv: 2.1, remainingBalance: 800000 },
+            { id: 'p-3', merchant: 'Merpago', monthlyAmount: 21308, totalInstallments: 3, currentInstallment: 2, interestRateMv: 0, remainingBalance: 21308 },
           ],
           statements: [],
         },
@@ -49,14 +51,19 @@ describe('healthAndSimulators v4', () => {
     );
 
     const health = computeFinancialHealthV4(v4);
-    // DTI only uses Celular (224k) + Amazon (>1 quota, 200k) = 424k / 4,000,000 = 11%
+    // DTI only uses Celular (224k) + Amazon (200k) + Merpago (21,308) = 445,308 / 4,000,000 = 11%
     expect(health.dtiPct).toBe(11);
-    // Essential monthly cost = 800k (Casa); Emergency Fund = 1,200k -> 1.5 months
-    expect(health.essentialMonthlyCost).toBe(800000);
+    // Essential monthly cost = 800k (Casa) + 224k (Cuota obligatoria Celular) = 1,024k; Emergency Fund = 1,200k -> 1.2 months
+    expect(health.essentialMonthlyCost).toBe(1024000);
     expect(health.emergencyFundBalance).toBe(1200000);
-    expect(health.emergencyMonthsCovered).toBe(1.5);
+    expect(health.emergencyMonthsCovered).toBe(1.2);
     expect(health.monthlyInterestCost).toBeGreaterThan(0);
+    expect(health.annualInterestCost).toBe(health.monthlyInterestCost * 12);
     expect(health.netWorth).toBe(3000000 + 5600000 - 2500000);
+    // Merpago 2 de 3 => 1 cuota restante (sin bug +1)
+    expect(health.alerts.some((a) => a.title.includes('1 cuota restante'))).toBe(true);
+    const future = projectFuture12Months(v4);
+    expect(future).toHaveLength(12);
   });
 
   it('simulates purchase viability and debt acceleration (Avalanche saves interest)', () => {
@@ -84,6 +91,18 @@ describe('healthAndSimulators v4', () => {
     });
     expect(via.verdict).toBe('VIABLE');
     expect(via.monthsComparison).toHaveLength(6);
+
+    // Simulación que sí descuenta cuotas y detecta déficit sobre 12m
+    const tight = simulatePurchaseViabilityV4(base, {
+      name: 'Compra grande',
+      amount: 9000000,
+      installments: 3,
+      rateMv: 2.1,
+      startOffsetMonths: 0,
+      paymentType: 'CARD',
+    });
+    expect(tight.verdict).toBe('NOT_VIABLE');
+    expect(tight.tightestMonthDelta).toBeLessThan(0);
 
     const accel = simulateDebtAccelerationV4(base, {
       strategy: 'AVALANCHE',

@@ -68,7 +68,7 @@ export function AccountsOnboardingModal({ forceOpen = false, onCloseForce }: Acc
         onCloseForce?.();
       }}
       title="Configura tus cuentas reales"
-      subtitle="Paso único (Opción B): dinos cuánta plata líquida tienes hoy en tus bancos para cuadrar tus Cajitas al peso."
+      subtitle="Configuración inicial: dinos cuánta plata líquida tienes hoy en tus bancos para cuadrar tus Cajitas al peso."
       maxWidthClass="sm:max-w-lg"
     >
       <form onSubmit={handleSave} className="space-y-4">
