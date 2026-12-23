@@ -1,12 +1,18 @@
 import { NextResponse } from 'next/server';
-import { verifySyncAuth, readCloudState, writeCloudState } from '@/lib/cloudStore';
+import { verifySyncAuth, verifySessionCookie, readCloudState, writeCloudState } from '@/lib/cloudStore';
 import { FinancialState } from '@/types/finance';
 
 export const dynamic = 'force-dynamic';
 
+function isAuthorizedForSync(req: Request): boolean {
+  if (!verifySyncAuth(req)) return false;
+  if (process.env.FINANZAS_ACCESS_PIN && !verifySessionCookie(req)) return false;
+  return true;
+}
+
 export async function GET(req: Request) {
-  if (!verifySyncAuth(req)) {
-    return NextResponse.json({ ok: false, error: 'Token de sincronización inválido o ausente.' }, { status: 401 });
+  if (!isAuthorizedForSync(req)) {
+    return NextResponse.json({ ok: false, error: 'Sesión o token de sincronización inválido.' }, { status: 401 });
   }
 
   try {
@@ -23,8 +29,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!verifySyncAuth(req)) {
-    return NextResponse.json({ ok: false, error: 'Token de sincronización inválido o ausente.' }, { status: 401 });
+  if (!isAuthorizedForSync(req)) {
+    return NextResponse.json({ ok: false, error: 'Sesión o token de sincronización inválido.' }, { status: 401 });
   }
 
   try {

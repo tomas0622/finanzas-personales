@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifySyncAuth, readCloudState, writeCloudState } from '@/lib/cloudStore';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
-import { applyExpenseWithMerchantRules } from '@/domain/merchantRules';
+import { ingestExpenseFromShortcut } from '@/domain/shortcutAdapter';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,75 +81,36 @@ export async function POST(req: Request) {
       day: '2-digit',
     }).format(new Date());
 
-    // 1. Enrutamiento por tarjeta (si cardName coincide con alguna tarjeta configurada, suma a su saldo y próximo corte)
-    let routedCardAlias: string | null = null;
-    const updatedCards = (currentState.cards || []).map((c) => {
-      if (!cardName) return c;
-      const needle = cardName.toLowerCase();
-      const matchesCard =
-        c.alias.toLowerCase().includes(needle) ||
-        c.bankName.toLowerCase().includes(needle) ||
-        c.bankId.toLowerCase() === needle;
-
-      if (!matchesCard) return c;
-      routedCardAlias = c.alias;
-
-      const stmts = [...(c.statements || [])];
-      if (stmts.length >= 2) {
-        stmts[1] = {
-          ...stmts[1],
-          minimumPayment: (stmts[1].minimumPayment || 0) + roundedAmount,
-        };
-      } else if (stmts.length === 1) {
-        stmts.push({
-          monthName: 'Próximo Mes',
-          cutDate: `Corte día ${c.cutDay}`,
-          payDate: `Pago día ${c.payDay}`,
-          minimumPayment: roundedAmount,
-          isEstimated: true,
-        });
-      }
-
-      return {
-        ...c,
-        totalDebt: (c.totalDebt || 0) + roundedAmount,
-        statements: stmts,
-      };
-    });
-
-    // 2. Reglas de autoclasificación por comercio: acumula al tope fijo y solo envía excedente al bolsillo
-    const ruleResult = applyExpenseWithMerchantRules({
-      fixedExpenses: currentState.fixedExpenses || [],
-      pocketExpenses: currentState.pocketExpenses || [],
-      merchantRules: currentState.merchantRules || [],
-      description,
+    const result = ingestExpenseFromShortcut(currentState, {
       amount: roundedAmount,
+      description,
       date: bogotaDate,
-      source: d.source || 'APPLE_PAY',
       cardName: cardName || undefined,
       isReimbursable: Boolean(d.isReimbursable),
-      idPrefix: 'pocket-api',
+      source: d.source || 'APPLE_PAY',
     });
 
-    const updatedState = {
-      ...currentState,
-      cards: updatedCards,
-      fixedExpenses: ruleResult.fixedExpenses,
-      pocketExpenses: ruleResult.pocketExpenses,
-    };
+    if (result.ignored) {
+      return NextResponse.json({
+        ok: true,
+        classifiedAs: 'IGNORED',
+        amount: roundedAmount,
+        description,
+      });
+    }
 
-    const saved = await writeCloudState(updatedState);
+    const saved = await writeCloudState(result.state);
 
     return NextResponse.json({
       ok: true,
-      classifiedAs: ruleResult.classifiedAs,
-      matchedFixedName: ruleResult.matchedFixedName || null,
-      excessToPocket: ruleResult.excessToPocket,
-      routedCard: routedCardAlias,
+      classifiedAs: result.classifiedAs,
+      matchedFixedName: result.matchedFixedName || null,
+      excessToPocket: result.excessToPocket,
+      routedCard: result.routedCardAlias || null,
       amount: roundedAmount,
       description,
       updatedAt: saved.updatedAt,
-      pocketCount: ruleResult.pocketExpenses.length,
+      pocketCount: result.state.pocketExpenses.length,
     });
   } catch (err) {
     console.error('Error registrando gasto silencioso:', err);

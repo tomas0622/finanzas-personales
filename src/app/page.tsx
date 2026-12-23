@@ -16,6 +16,8 @@ import { MerchantRulesCard } from '@/components/wallet/MerchantRulesCard';
 import { IncomeEntriesCard } from '@/components/wallet/IncomeEntriesCard';
 import { MovementsLedgerCard } from '@/components/wallet/MovementsLedgerCard';
 import { GlobalToast } from '@/components/mobile/GlobalToast';
+import { AccountsOnboardingModal } from '@/components/cajitas/AccountsOnboardingModal';
+import { CajitasView } from '@/components/cajitas/CajitasView';
 import { PocketTracker } from '@/components/revolut/PocketTracker';
 import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
@@ -62,6 +64,7 @@ function DashboardContent() {
   const [isIncomesEditorOpen, setIsIncomesEditorOpen] = useState(false);
   const [isHelpHubOpen, setIsHelpHubOpen] = useState(false);
   const [expenseViewMode, setExpenseViewMode] = useState<'ALL' | 'MONTH' | 'FIXED'>('ALL');
+  const [hoySubView, setHoySubView] = useState<'RESUMEN' | 'CAJITAS'>('RESUMEN');
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<MobileTabId>('hoy');
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
@@ -211,9 +214,43 @@ function DashboardContent() {
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              <TodayOverview onGoToExpenses={() => handleSelectTab('gastos')} />
-              <IncomeEntriesCard />
-              <MovementsLedgerCard />
+              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-4">
+                <div className="inline-flex p-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)]">
+                  <button
+                    type="button"
+                    onClick={() => setHoySubView('RESUMEN')}
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      hoySubView === 'RESUMEN'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Resumen Hoy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHoySubView('CAJITAS')}
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      hoySubView === 'CAJITAS'
+                        ? 'bg-[var(--accent-blue)] text-white'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Mis Cajitas ({(state.cajitas || []).filter((c) => c.isActive).length})
+                  </button>
+                </div>
+              </div>
+
+              {hoySubView === 'CAJITAS' ? (
+                <CajitasView />
+              ) : (
+                <>
+                  <TodayOverview onGoToExpenses={() => handleSelectTab('gastos')} />
+                  <IncomeEntriesCard />
+                  <MovementsLedgerCard />
+                </>
+              )}
+              <AccountsOnboardingModal />
             </motion.div>
           )}
 

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifySyncAuth, readCloudState, writeCloudState } from '@/lib/cloudStore';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
-import { IncomeEntry } from '@/types/finance';
+import { ingestIncomeFromShortcut } from '@/domain/shortcutAdapter';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,19 +74,13 @@ export async function POST(req: Request) {
       nuCreditPurchases: [],
     };
 
-    const newEntry: IncomeEntry = {
-      id: `inc-api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      description,
+    const { state: updatedState, entry: newEntry } = ingestIncomeFromShortcut(currentState, {
       amount: Math.round(amount),
+      description,
       date: bogotaDate,
       category: d.category || 'OTHER',
       status: d.status || 'RECEIVED',
-    };
-
-    const updatedState = {
-      ...currentState,
-      incomeEntries: [newEntry, ...(currentState.incomeEntries || [])],
-    };
+    });
 
     const saved = await writeCloudState(updatedState);
 
@@ -94,7 +88,7 @@ export async function POST(req: Request) {
       ok: true,
       added: newEntry,
       updatedAt: saved.updatedAt,
-      incomeCount: updatedState.incomeEntries.length,
+      incomeCount: (updatedState.incomeEntries || []).length,
     });
   } catch (err) {
     console.error('Error registrando ingreso:', err);

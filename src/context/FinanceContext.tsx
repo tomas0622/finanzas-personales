@@ -15,6 +15,8 @@ import {
   DebtPaymentSource,
   IncomeEntry,
   MerchantRule,
+  Cajita,
+  LiquidAccount,
 } from '@/types/finance';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from '@/domain/jsonValidator';
@@ -22,6 +24,14 @@ import {
   applyExpenseWithMerchantRules,
   calculateUnusedFixedSurplus,
 } from '@/domain/merchantRules';
+import {
+  transferBetweenCajitasV4,
+  coverUncoveredCreditTxV4,
+  deferUncoveredCreditTxV4,
+  convertCredit1xToInstallmentsV4,
+  payCreditCardFromReserveV4,
+} from '@/domain/cajitasEngine';
+import { applyInitialBankAccounts, migrateV3ToV4 } from '@/domain/stateMigrator';
 import {
   getConsolidatedCards,
   getConsolidatedDebts,
@@ -85,6 +95,14 @@ interface FinanceContextType {
   deleteCustomDebt: (id: string) => void;
   applySavingsToDebt: (debtId: string, amount: number, source?: DebtPaymentSource) => void;
   deleteDebtPayment: (paymentId: string) => void;
+  completeAccountsOnboarding: (accounts: LiquidAccount[]) => void;
+  transferBetweenCajitas: (fromId: string, toId: string, amount: number, description: string) => void;
+  createCajita: (cajita: Omit<Cajita, 'id'>) => void;
+  applyMonthFundingPlan: (allocations: { cajitaId: string; amount: number }[]) => void;
+  coverUncoveredTx: (txId: string, fromBucketId: string) => void;
+  deferUncoveredTx: (txId: string) => void;
+  convertCredit1xToInstallments: (txId: string, installments: number, rateMv: number) => void;
+  payCreditCardFromReserve: (cardId: string, accountId: string | undefined, amount: number) => void;
   toggleProvisionCreditFixedInFuture: () => void;
   rolloverNewMonth: () => void;
   startFromScratch: () => void;
@@ -187,13 +205,13 @@ function normalizeState(
       merged.fixedExpenses.length === 0 &&
       merged.nuStatements.length === 0 &&
       cards.length === 0);
-  return {
+  return migrateV3ToV4({
     ...merged,
     isBlankStart: isEffectivelyBlank,
     cards,
     customDebts,
     activeCardId: merged.activeCardId && cards.some((c) => c.id === merged.activeCardId) ? merged.activeCardId : cards[0]?.id,
-  };
+  });
 }
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
@@ -260,6 +278,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     async (tokenOverride?: string): Promise<boolean> => {
       const token = (tokenOverride ?? syncTokenRef.current).trim();
       if (!token) return false;
+      if (pushTimerRef.current) {
+        clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = null;
+      }
       setSyncStatus('syncing');
       try {
         const res = await fetch('/api/sync', {
@@ -347,8 +369,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         void pullFromCloud(syncToken);
       }
     };
+    const handleFocus = () => {
+      void pullFromCloud(syncToken);
+    };
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [isLoaded, syncToken, pullFromCloud]);
 
   // Sincronización del tema en el elemento <html>
@@ -978,6 +1007,115 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, []);
 
+  const bogotaToday = () =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Bogota',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+
+  const completeAccountsOnboarding = useCallback(
+    (accounts: LiquidAccount[]) => {
+      setState((prev) => applyInitialBankAccounts(prev, accounts));
+      showToast('Cuentas bancarias configuradas', 'success');
+    },
+    [showToast]
+  );
+
+  const transferBetweenCajitas = useCallback(
+    (fromId: string, toId: string, amount: number, description: string) => {
+      setState((prev) =>
+        transferBetweenCajitasV4(prev, {
+          fromId,
+          toId,
+          amount,
+          description,
+          date: bogotaToday(),
+        })
+      );
+      showToast('Movimiento entre Cajitas aplicado', 'success');
+    },
+    [showToast]
+  );
+
+  const createCajita = useCallback(
+    (cajita: Omit<Cajita, 'id'>) => {
+      const created: Cajita = {
+        ...cajita,
+        id: `caj-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      };
+      setState((prev) => ({
+        ...prev,
+        cajitas: [...(prev.cajitas || []), created],
+      }));
+      showToast(`Cajita "${cajita.name}" creada`, 'success');
+    },
+    [showToast]
+  );
+
+  const applyMonthFundingPlan = useCallback(
+    (allocations: { cajitaId: string; amount: number }[]) => {
+      setState((prev) => {
+        let next = prev;
+        const today = bogotaToday();
+        for (const item of allocations) {
+          if (item.amount > 0) {
+            next = transferBetweenCajitasV4(next, {
+              fromId: 'UNASSIGNED',
+              toId: item.cajitaId,
+              amount: item.amount,
+              description: 'Fondeo mensual automático',
+              date: today,
+            });
+          }
+        }
+        return next;
+      });
+      showToast('Mes fondeado en tus Cajitas', 'success');
+    },
+    [showToast]
+  );
+
+  const coverUncoveredTx = useCallback(
+    (txId: string, fromBucketId: string) => {
+      setState((prev) => coverUncoveredCreditTxV4(prev, txId, fromBucketId));
+      showToast('Faltante cubierto hacia Reserva Tarjeta', 'success');
+    },
+    [showToast]
+  );
+
+  const deferUncoveredTx = useCallback(
+    (txId: string) => {
+      setState((prev) => deferUncoveredCreditTxV4(prev, txId));
+      showToast('Dejado para el próximo corte', 'info');
+    },
+    [showToast]
+  );
+
+  const convertCredit1xToInstallments = useCallback(
+    (txId: string, installments: number, rateMv: number) => {
+      setState((prev) => convertCredit1xToInstallmentsV4(prev, txId, installments, rateMv));
+      showToast(`Compra convertida a ${installments} cuotas`, 'success');
+    },
+    [showToast]
+  );
+
+  const payCreditCardFromReserve = useCallback(
+    (cardId: string, accountId: string | undefined, amount: number) => {
+      setState((prev) =>
+        payCreditCardFromReserveV4(prev, {
+          cardId,
+          accountId,
+          amount,
+          date: bogotaToday(),
+        })
+      );
+      showToast('Pago de tarjeta registrado desde su Reserva', 'success');
+    },
+    [showToast]
+  );
+
   return (
     <FinanceContext.Provider
       value={{
@@ -1023,6 +1161,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         deleteCustomDebt,
         applySavingsToDebt,
         deleteDebtPayment,
+        completeAccountsOnboarding,
+        transferBetweenCajitas,
+        createCajita,
+        applyMonthFundingPlan,
+        coverUncoveredTx,
+        deferUncoveredTx,
+        convertCredit1xToInstallments,
+        payCreditCardFromReserve,
         toggleProvisionCreditFixedInFuture,
         rolloverNewMonth,
         startFromScratch,

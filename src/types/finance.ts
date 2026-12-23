@@ -160,8 +160,98 @@ export interface CustomDebtItem {
   remainingBalance: number;
   extraPaymentThisMonth: number;
   interestRateMv?: number;
+  remainingInstallments?: number;
+  dueDay?: number;
   isPriority?: boolean;
   isActive: boolean;
+}
+
+export type LiquidAccountType = 'SAVINGS' | 'CHECKING' | 'CASH' | 'INVESTMENT';
+
+export interface LiquidAccount {
+  id: string;
+  bankId: BankId;
+  name: string;
+  type: LiquidAccountType;
+  balance: number;
+  annualYieldEa?: number;
+}
+
+export type CajitaType =
+  | 'FIXED_MONTHLY'
+  | 'FIXED_ACCUMULATIVE'
+  | 'POCKET'
+  | 'EVENT'
+  | 'SINKING_FUND'
+  | 'GOAL'
+  | 'CREDIT_CARD_RESERVE';
+
+export interface Cajita {
+  id: string;
+  name: string;
+  cajitaType: CajitaType;
+  balance: number;
+  monthlyTarget?: number;
+  goalTarget?: number;
+  targetDate?: string;
+  annualYieldEa?: number;
+  overflowToPocket?: boolean;
+  linkedCardId?: string;
+  linkedFixedId?: string;
+  isEssential?: boolean;
+  goalRole?: 'EMERGENCY_FUND' | 'GENERAL';
+  spentThisMonth?: number;
+  isPaid?: boolean;
+  isActive: boolean;
+}
+
+export type LedgerTransactionKind =
+  | 'INCOME'
+  | 'EXPENSE_CASH'
+  | 'EXPENSE_CREDIT_1X'
+  | 'EXPENSE_CREDIT_INSTALLMENTS'
+  | 'CREDIT_CARD_PAYMENT'
+  | 'TRANSFER'
+  | 'REFUND'
+  | 'DEBT_PAYMENT';
+
+export interface LedgerTransaction {
+  id: string;
+  kind: LedgerTransactionKind;
+  amount: number;
+  description: string;
+  date: string;
+  accountId?: string;
+  fromCajitaId?: string;
+  toCajitaId?: string;
+  cardId?: string;
+  debtId?: string;
+  status?: 'RECEIVED' | 'PENDING';
+  statementTarget?: 'CURRENT' | 'NEXT';
+  coveredToReserveAmount?: number;
+  uncoveredAmount?: number;
+  uncoveredResolution?: 'UNRESOLVED' | 'COVERED' | 'DEFERRED_NEXT_CUT' | 'CONVERTED_INSTALLMENTS';
+  source: 'MANUAL' | 'APPLE_PAY' | 'SIRI' | 'PDF_IMPORT' | 'SYSTEM';
+  isReverted?: boolean;
+  revertsTxId?: string;
+}
+
+export interface PersonalAsset {
+  id: string;
+  name: string;
+  estimatedValue: number;
+  ownershipPercent: number;
+}
+
+export interface MonthlySnapshot {
+  monthKey: string;
+  monthLabel: string;
+  totalIncome: number;
+  totalExpenses: number;
+  totalDebtPayments: number;
+  netWorth: number;
+  closingLiquidBalance: number;
+  createdAt: string;
 }
 
 export interface FinancialState {
@@ -188,4 +278,12 @@ export interface FinancialState {
   nuCreditPurchases: CreditPurchase[];
   cards?: CreditCardAccount[];
   activeCardId?: string;
+  schemaVersion?: 3 | 4;
+  needsAccountsOnboarding?: boolean;
+  accounts?: LiquidAccount[];
+  unassignedBalance?: number;
+  cajitas?: Cajita[];
+  transactions?: LedgerTransaction[];
+  assets?: PersonalAsset[];
+  monthlySnapshots?: MonthlySnapshot[];
 }

@@ -9,6 +9,54 @@ export interface CloudStateEnvelope {
   updatedAt: string;
 }
 
+export const SESSION_COOKIE_NAME = 'finanzas_session';
+
+function getSessionSecret(): string {
+  return process.env.FINANZAS_SYNC_TOKEN || process.env.FINANZAS_ACCESS_PIN || 'local-dev-secret';
+}
+
+export function createSessionToken(ttlSeconds = 60 * 60 * 24 * 7): string {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const payload = String(exp);
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+export function verifySessionCookie(req: Request): boolean {
+  const cookieHeader = req.headers.get('cookie') || '';
+  const match = cookieHeader
+    .split(';')
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
+  if (!match) return false;
+
+  const rawVal = decodeURIComponent(match.slice(SESSION_COOKIE_NAME.length + 1));
+  const [payload, sig] = rawVal.split('.');
+  if (!payload || !sig) return false;
+
+  const exp = Number(payload);
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
+
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('hex');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  const providedBuf = Buffer.from(sig, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+export function verifyAccessPin(pin: string): { ok: boolean; serverPinConfigured: boolean } {
+  const expected = process.env.FINANZAS_ACCESS_PIN;
+  if (!expected) {
+    return { ok: true, serverPinConfigured: false };
+  }
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(pin.trim(), 'utf8');
+  if (expectedBuf.length !== providedBuf.length) {
+    return { ok: false, serverPinConfigured: true };
+  }
+  return { ok: crypto.timingSafeEqual(expectedBuf, providedBuf), serverPinConfigured: true };
+}
+
 export function verifySyncAuth(req: Request): boolean {
   const expected = process.env.FINANZAS_SYNC_TOKEN;
   if (!expected) return false;
