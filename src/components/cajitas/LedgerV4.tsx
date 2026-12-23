@@ -3,14 +3,18 @@
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCop } from '@/domain/financialEngine';
-import { History, Search, Trash2, Layers } from 'lucide-react';
+import { History, Search, Trash2, Layers, CalendarCheck2, Archive } from 'lucide-react';
+import { MonthClosingWizard } from './MonthClosingWizard';
 
 type TxFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'DEBT_PAYMENT';
 
 export function LedgerV4() {
   const { state, revertTransactionV4, convertCredit1xToInstallments } = useFinance();
   const transactions = state.transactions || [];
+  const snapshots = state.monthlySnapshots || [];
   const cajitas = state.cajitas || [];
+
+  const [isClosingOpen, setIsClosingOpen] = useState(false);
 
   const [filter, setFilter] = useState<TxFilter>('ALL');
   const [query, setQuery] = useState('');
@@ -55,15 +59,25 @@ export function LedgerV4() {
             </div>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar comercio o concepto..."
-              className="w-full min-h-[38px] pl-8 pr-3 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-56">
+              <Search className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar comercio o concepto..."
+                className="w-full min-h-[38px] pl-8 pr-3 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsClosingOpen(true)}
+              className="min-h-[38px] px-3.5 rounded-full bg-[var(--accent-teal)] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0"
+            >
+              <CalendarCheck2 className="w-3.5 h-3.5" />
+              <span>Cerrar mes</span>
+            </button>
           </div>
         </div>
 
@@ -227,6 +241,44 @@ export function LedgerV4() {
           </div>
         )}
       </div>
+
+      {/* Extractos históricos cerrados */}
+      {snapshots.length > 0 && (
+        <div
+          style={{ boxShadow: 'var(--card-shadow)' }}
+          className="bg-[var(--surface-raised)] rounded-[24px] p-5 sm:p-6 border border-[var(--border-primary)] space-y-3"
+        >
+          <div className="flex items-center gap-2">
+            <Archive className="w-4 h-4 text-[var(--accent-teal)]" />
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+              Meses cerrados ({snapshots.length})
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {snapshots.map((snap) => (
+              <div
+                key={snap.monthKey + snap.createdAt}
+                className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs space-y-1.5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[var(--text-primary)]">{snap.monthLabel}</span>
+                  <span className="text-[10px] font-mono text-[var(--text-tertiary)]">{snap.monthKey}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 text-[11px] font-mono text-[var(--text-secondary)]">
+                  <span>Ingresos: {formatCop(snap.totalIncome)}</span>
+                  <span>Gastos: {formatCop(snap.totalExpenses)}</span>
+                  <span>Deudas: {formatCop(snap.totalDebtPayments)}</span>
+                  <span className="text-[var(--accent-teal)] font-semibold">
+                    Patrimonio: {formatCop(snap.netWorth)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <MonthClosingWizard isOpen={isClosingOpen} onClose={() => setIsClosingOpen(false)} />
     </div>
   );
 }

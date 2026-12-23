@@ -37,6 +37,7 @@ import {
   recordIncomeV4,
 } from '@/domain/cajitasEngine';
 import { applyInitialBankAccounts, migrateV3ToV4 } from '@/domain/stateMigrator';
+import { closeMonthV4, CloseMonthOptions } from '@/domain/monthClosing';
 import {
   getConsolidatedCards,
   getConsolidatedDebts,
@@ -112,6 +113,7 @@ interface FinanceContextType {
   deferUncoveredTx: (txId: string) => void;
   convertCredit1xToInstallments: (txId: string, installments: number, rateMv: number) => void;
   payCreditCardFromReserve: (cardId: string, accountId: string | undefined, amount: number) => void;
+  closeMonth: (options: CloseMonthOptions) => void;
   toggleProvisionCreditFixedInFuture: () => void;
   rolloverNewMonth: () => void;
   startFromScratch: () => void;
@@ -1189,6 +1191,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const closeMonth = useCallback(
+    (options: CloseMonthOptions) => {
+      setState((prev) => closeMonthV4(prev, options).state);
+      showToast('Mes cerrado, snapshot guardado y cuotas actualizadas', 'success');
+    },
+    [showToast]
+  );
+
   return (
     <FinanceContext.Provider
       value={{
@@ -1246,6 +1256,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         deferUncoveredTx,
         convertCredit1xToInstallments,
         payCreditCardFromReserve,
+        closeMonth,
         toggleProvisionCreditFixedInFuture,
         rolloverNewMonth,
         startFromScratch,
