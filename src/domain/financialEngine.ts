@@ -847,60 +847,102 @@ export function generateGeminiExportMarkdown(state: FinancialState): string {
   const current = calculateCurrentMonth(state);
   const radar = calculateNextMonthRadar(state);
   const payoff = generatePayoffSchedule(state);
-
+  const cards = getConsolidatedCards(state);
+  const debts = getConsolidatedDebts(state).filter((d) => d.isActive);
+  const accounts = state.accounts || [];
+  const cajitas = (state.cajitas || []).filter((c) => c.isActive);
   const dateStr = new Date().toISOString().split('T')[0];
 
-  return `### REPORTE FINANCIERO Y AUDITORÍA DE FLUJO DE CAJA — ${state.appTitle}
-**Fecha de corte:** ${dateStr}
+  const totalLiquid = accounts.reduce((s, a) => s + (a.balance || 0), 0);
+  const totalInterestMonthly = Math.round(
+    debts.reduce((s, d) => s + (d.remainingBalance || 0) * ((d.interestRateMv || 0) / 100), 0) +
+      cards.reduce(
+        (s, c) =>
+          s +
+          (c.purchases || []).reduce(
+            (ps, p) => ps + (p.remainingBalance || 0) * ((p.interestRateMv || 0) / 100),
+            0
+          ),
+        0
+      )
+  );
+
+  const accountsLines =
+    accounts.length > 0
+      ? accounts.map((a) => `  - ${a.name} (${a.bankId}): ${formatCop(a.balance)}`).join('\n')
+      : '  - Sin cuentas bancarias configuradas aún';
+
+  const cajitasLines =
+    cajitas.length > 0
+      ? cajitas
+          .map(
+            (c) =>
+              `  - ${c.name} [${c.cajitaType}]: ${formatCop(c.balance)}${c.goalTarget || c.monthlyTarget ? ` / Meta ${formatCop(c.goalTarget || c.monthlyTarget || 0)}` : ''}`
+          )
+          .join('\n')
+      : '  - Sin cajitas activas';
+
+  const debtsLines =
+    debts.length > 0
+      ? debts
+          .map(
+            (d) =>
+              `  - ${d.name}: Saldo ${formatCop(d.remainingBalance)} | Cuota ${formatCop(d.monthlyQuota)}/m | Tasa ${d.interestRateMv ?? 0}% M.V.`
+          )
+          .join('\n')
+      : '  - Sin deudas estructurales activas';
+
+  const cardsLines =
+    cards.length > 0
+      ? cards
+          .map(
+            (c) =>
+              `  - ${c.alias} (${c.bankName} •••• ${c.last4}): Deuda ${formatCop(c.totalDebt)} | Mínimo actual ${formatCop(c.statements?.[0]?.minimumPayment ?? c.minimumPayment)} | Corte día ${c.cutDay} / Pago día ${c.payDay}`
+          )
+          .join('\n')
+      : '  - Sin tarjetas de crédito registradas';
+
+  return `### REPORTE FINANCIERO INTEGRAL v4 (MODELO CAJITAS) — ${state.appTitle}
+**Fecha de corte:** ${dateStr} | **Mes activo:** ${state.currentMonthLabel || getMonthLabelFromDate(0)}
 **Moneda:** COP (Pesos Colombianos)
 
 ---
 
-#### 1. RESUMEN DEL MES ACTUAL (NOVIEMBRE 2026)
-- **Ingresos Totales:** ${formatCop(current.totalIncome)} (Salario: ${formatCop(state.incomes.salary)} + Ahorro: ${formatCop(state.incomes.savingsNov)}${state.incomes.applePayIngresos ? ` + Apple Pay: ${formatCop(state.incomes.applePayIngresos)}` : ''})
-- **Gastos Fijos Activos:** ${formatCop(current.activeFixedExpenses)} (${state.fixedExpenses.filter((f) => f.isActive).length} rubros)
-- **Cuotas y Deudas Estructurales:** ${formatCop(current.cuotasAndDebtsTotal)}
-  - Crédito Vehículo / Moto: ${formatCop(state.debts.motoMonthly)}
-  - Universidad (Cuota ${state.debts.uniCurrentInstallment} de ${state.debts.uniTotalInstallments}): ${formatCop(state.debts.uniMonthly)}
-  - Crédito Celular: ${formatCop(state.debts.cellMandatoryMonthly)} cuota obligatoria + ${formatCop(state.debts.cellExtraPaymentNov)} abono extraordinario = ${formatCop(state.debts.cellMandatoryMonthly + state.debts.cellExtraPaymentNov)}
-- **Pago Mínimo Exigido Tarjeta Nu (Corte 15 Nov / Pago 4 Dic):** ${formatCop(current.nuPayment)}
-- **Gasto Nuevo $350k en Noviembre:** ${state.specialExpenseNovMode === 1 ? 'De contado en Nov (' + formatCop(350000) + ')' : 'Diferido a 3 cuotas en Nu (entra al extracto de Enero)'}
-- **Dinero Libre Resultante:** ${formatCop(current.netFreeMoney)}
-- **Meta de Liquidez (Bolsillo Intocable):** ${formatCop(current.targetBuffer)}
-- **Veredicto Estado del Mes:** **${current.statusBadgeText}**
-- **Disponible en Bolsillo hoy:** ${formatCop(current.pocketAvailable)} de ${formatCop(current.targetBuffer)} (Gastado: ${formatCop(current.pocketSpent)})
+#### 1. LIQUIDEZ EN CUENTAS Y CAJITAS (PRESUPUESTO BASE CERO)
+- **Saldo Líquido Total en Cuentas:** ${formatCop(totalLiquid)}
+- **Disponible Sin Asignar:** ${formatCop(state.unassignedBalance || 0)}
+${accountsLines}
+- **Cajitas Activas:**
+${cajitasLines}
 
 ---
 
-#### 2. DESGLOSE DE DEUDAS Y OBLIGACIONES
-- **Crédito Celular (Prioridad #1):**
-  - Saldo Inicial: ${formatCop(state.debts.cellCurrentBalance)} | Tasa: ${state.debts.cellRateMv}% M.V.
-  - Abono Noviembre: ${formatCop(state.debts.cellMandatoryMonthly + state.debts.cellExtraPaymentNov)}
-  - Saldo Estimado Fin de Noviembre: ${formatCop(payoff.rows[0]?.cellEndingBalance || 2035263)}
-- **Tarjeta Nu Colombia (Deuda Total ~$3.052.000):**
-  - Extracto Diciembre 2026 (Nov): ${formatCop(state.nuStatements[0]?.minimumPayment || 995038)}
-  - Extracto Enero 2027 (Dic): ${formatCop(radar.nuPaymentExpected)} (Base ${formatCop(state.nuStatements[1]?.minimumPayment || 682030)}${state.specialExpenseNovMode === 3 ? ' + cuota 1 de $121.500' : ''})
-  - Extracto Febrero 2027: ${formatCop(state.nuStatements[2]?.minimumPayment || 323636)}
-  - Extracto Marzo 2027: ${formatCop(state.nuStatements[3]?.minimumPayment || 302328)}
+#### 2. FLUJO DEL MES ACTUAL (${state.currentMonthLabel || getMonthLabelFromDate(0)})
+- **Ingresos Totales:** ${formatCop(current.totalIncome)}
+- **Gastos Fijos Activos:** ${formatCop(current.activeFixedExpenses)}
+- **Cuotas de Deudas:** ${formatCop(current.cuotasAndDebtsTotal)}
+- **Pago Tarjetas:** ${formatCop(current.nuPayment)}
+- **Eventos Especiales:** ${formatCop(current.specialExpensesTotal)}
+- **Dinero Libre Resultante:** ${formatCop(current.netFreeMoney)} (Meta bolsillo: ${formatCop(current.targetBuffer)})
+- **Estado:** ${current.statusBadgeText}
 
 ---
 
-#### 3. RADAR DE VIABILIDAD DEL MES SIGUIENTE (DICIEMBRE 2026)
-- **Ingresos Proyectados:** ${formatCop(radar.totalIncome)} (Salario ${formatCop(state.incomes.salary)} + Prima Legal ${formatCop(state.incomes.primaDic)})
-- **Gastos Programados:**
-  - Gastos Fijos: ${formatCop(radar.fixedExpenses)}
-  - Cuotas Estructurales (Moto, Uni, Celular base): ${formatCop(radar.cuotasAndDebts)}
-  - Tarjeta Nu (Extracto Enero): ${formatCop(radar.nuPaymentExpected)}
-  - Eventos Especiales (Paseo Fin de Año $1.000.000 + Ropa Diciembre $298.400): ${formatCop(radar.specialEvents)}
-  - Bolsillo Intocable Reservado: ${formatCop(radar.targetBuffer)}
-- **Diagnóstico Automático:** **${radar.verdictText}**
-- **Capacidad Extra para destruir Deuda Celular en Diciembre:** **+${formatCop(radar.surplusForCellExtra)}** (permite liquidar casi el 80% del saldo restante del celular en un solo mes).
+#### 3. TARJETAS, DEUDAS Y COSTO FINANCIERO
+- **Costo Mensual en Intereses:** ${formatCop(totalInterestMonthly)}/mes (~${formatCop(totalInterestMonthly * 12)}/año)
+- **Deudas Activas:**
+${debtsLines}
+- **Tarjetas de Crédito:**
+${cardsLines}
+- **Horizonte a $0 (Estrategia actual):** Deudas en ${payoff.targetMonthsToZero} meses (${payoff.targetPayoffMonthName}) | Tarjetas en ${payoff.nuMonthsToZero} meses (${payoff.cardsPayoffMonthName})
 
 ---
 
-#### 4. CRONOGRAMA DE EXTINCIÓN DE DEUDAS
-- **Mes Proyectado Celular en $0:** Enero - Febrero 2027 (${payoff.cellMonthsToZero} meses)
-- **Mes Proyectado Nu en $0:** Mayo 2027 (${payoff.nuMonthsToZero} meses)`;
+#### 4. RADAR PRÓXIMO MES (${radar.nextMonthName})
+- **Ingresos Proyectados:** ${formatCop(radar.totalIncome)}
+- **Salidas + Bolsillo Protegido:** ${formatCop(radar.totalOutgoing)}
+- **Diagnóstico:** ${radar.verdictText}
+- **Excedente / Faltante Proyectado:** ${formatCop(radar.surplusForCellExtra)}`;
 }
 
 /**

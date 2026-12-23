@@ -2,24 +2,28 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { assertLiquidityInvariant, computeNetWorthV4 } from '@/domain/cajitasEngine';
-import { calculateCurrentMonth, formatCop, getConsolidatedCards, getConsolidatedDebts } from '@/domain/financialEngine';
-import { Landmark, Sparkles, CreditCard, Wallet, Activity, ArrowRight } from 'lucide-react';
+import { assertLiquidityInvariant } from '@/domain/cajitasEngine';
+import { computeFinancialHealthV4 } from '@/domain/healthAndSimulators';
+import { calculateCurrentMonth, formatCop, getConsolidatedCards } from '@/domain/financialEngine';
+import { Landmark, Sparkles, CreditCard, Wallet, Activity, ArrowRight, ChevronRight } from 'lucide-react';
 import { AccountsOnboardingModal } from './AccountsOnboardingModal';
+import { FinancialHealthSheet } from './FinancialHealthSheet';
 
 interface InicioV4Props {
   onGoToCajitas: () => void;
   onGoToCards: () => void;
   onGoToMovements: () => void;
+  onGoToSimulator: () => void;
 }
 
-export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements }: InicioV4Props) {
+export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSimulator }: InicioV4Props) {
   const { state, payCreditCardFromReserve } = useFinance();
   const [forceAccountsModal, setForceAccountsModal] = useState(false);
+  const [isHealthOpen, setIsHealthOpen] = useState(false);
 
   const invariant = assertLiquidityInvariant(state);
   const current = calculateCurrentMonth(state);
-  const netWorth = computeNetWorthV4(state);
+  const health = computeFinancialHealthV4(state);
   const cards = getConsolidatedCards(state);
   const cajitas = state.cajitas || [];
   const accounts = state.accounts || [];
@@ -36,16 +40,6 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements }: Inicio
   const totalReservedForCards = reserves.reduce((s, r) => s + Math.max(0, r.balance), 0);
   const totalCardMin = cards.reduce((s, c) => s + (c.statements?.[0]?.minimumPayment ?? c.minimumPayment ?? 0), 0);
   const cardCoveragePct = totalCardMin > 0 ? Math.min(100, Math.round((totalReservedForCards / totalCardMin) * 100)) : 100;
-
-  // Peso de tus deudas (DTI): cuotas créditos fijos + cuotas compras diferidas (>1 cuota) / ingreso neto
-  const debts = getConsolidatedDebts(state).filter((d) => d.isActive);
-  const fixedDebtQuotas = debts.reduce((s, d) => s + (d.monthlyQuota || 0), 0);
-  const cardDeferredQuotas = cards.reduce(
-    (s, c) => s + (c.purchases || []).filter((p) => p.totalInstallments > 1).reduce((ps, p) => ps + p.monthlyAmount, 0),
-    0
-  );
-  const baseIncome = Math.max(1, state.incomes.salary || current.totalIncome || 1);
-  const dtiPct = Math.round(((fixedDebtQuotas + cardDeferredQuotas) / baseIncome) * 100);
 
   return (
     <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-5 pb-10 space-y-5">
@@ -185,37 +179,61 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements }: Inicio
         </div>
       </div>
 
-      {/* Semáforo Compacto de Salud Financiera (Entrega 3 expandirá el modal completo) */}
-      <div
+      {/* Semáforo Compacto de Salud Financiera (toca para abrir los 3 bloques) */}
+      <button
+        type="button"
+        onClick={() => setIsHealthOpen(true)}
         style={{ boxShadow: 'var(--card-shadow)' }}
-        className="bg-[var(--surface-raised)] rounded-[24px] p-5 border border-[var(--border-primary)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        className="w-full text-left bg-[var(--surface-raised)] rounded-[24px] p-5 border border-[var(--border-primary)] hover:border-[var(--border-active)] flex items-center justify-between gap-4 transition-all active:scale-[0.99]"
       >
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] flex items-center justify-center shrink-0">
+          <div
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+              health.overallStatus === 'HEALTHY'
+                ? 'bg-[var(--accent-teal-soft)] text-[var(--accent-teal)]'
+                : health.overallStatus === 'CAUTION'
+                ? 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]'
+                : 'bg-[var(--accent-rose-soft)] text-[var(--accent-rose)]'
+            }`}
+          >
             <Activity className="w-5 h-5" />
           </div>
           <div>
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-              Salud Financiera: {dtiPct <= 30 ? 'Estable' : dtiPct <= 35 ? 'Precaución' : 'Carga alta'}
+              Salud Financiera:{' '}
+              {health.overallStatus === 'HEALTHY'
+                ? 'Estable'
+                : health.overallStatus === 'CAUTION'
+                ? 'Precaución'
+                : 'Alerta'}
             </h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Peso de deudas (DTI): <strong className="font-mono">{dtiPct}%</strong> · Patrimonio neto:{' '}
-              <strong className="font-mono">{formatCop(netWorth.netWorth)}</strong>
+              Peso de deudas: <strong className="font-mono">{health.dtiPct}%</strong> · Emergencia:{' '}
+              <strong className="font-mono">{health.emergencyMonthsCovered}m</strong> · Toca para ver alertas y patrimonio
             </p>
           </div>
         </div>
+        <ChevronRight className="w-5 h-5 text-[var(--text-tertiary)] shrink-0" />
+      </button>
+
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={onGoToMovements}
-          className="min-h-[38px] px-4 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-semibold text-[var(--text-primary)] shrink-0"
+          className="min-h-[36px] px-4 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
-          Ver trazabilidad ({(state.transactions || []).length})
+          Ver trazabilidad completa ({(state.transactions || []).length})
         </button>
       </div>
 
       {forceAccountsModal && (
         <AccountsOnboardingModal forceOpen onCloseForce={() => setForceAccountsModal(false)} />
       )}
+      <FinancialHealthSheet
+        isOpen={isHealthOpen}
+        onClose={() => setIsHealthOpen(false)}
+        onGoToSimulator={onGoToSimulator}
+      />
     </div>
   );
 }

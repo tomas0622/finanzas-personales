@@ -18,6 +18,7 @@ import { AccountsOnboardingModal } from '@/components/cajitas/AccountsOnboarding
 import { CajitasView } from '@/components/cajitas/CajitasView';
 import { InicioV4 } from '@/components/cajitas/InicioV4';
 import { LedgerV4 } from '@/components/cajitas/LedgerV4';
+import { DebtAcceleratorCard } from '@/components/cajitas/DebtAcceleratorCard';
 import { GeminiExportModal } from '@/components/revolut/GeminiExportModal';
 import { IPhoneShortcutsModal } from '@/components/revolut/IPhoneShortcutsModal';
 import { JsonGuideModal } from '@/components/revolut/JsonGuideModal';
@@ -210,6 +211,10 @@ function DashboardContent() {
                 onGoToCajitas={() => handleSelectTab('cajitas')}
                 onGoToCards={() => handleSelectTab('tarjeta')}
                 onGoToMovements={() => handleSelectTab('movimientos')}
+                onGoToSimulator={() => {
+                  setTarjetaSubView('DEBTS_SIM');
+                  handleSelectTab('tarjeta');
+                }}
               />
               <AccountsOnboardingModal />
             </motion.div>
@@ -273,6 +278,7 @@ function DashboardContent() {
                 </>
               ) : (
                 <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+                  <DebtAcceleratorCard />
                   <DebtFutureSummary />
                   <SimuladorGastos />
                 </div>

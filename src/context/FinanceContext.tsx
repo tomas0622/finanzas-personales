@@ -185,6 +185,13 @@ function normalizeState(
         nuCreditPurchases: raw.nuCreditPurchases || [],
         cards: raw.cards,
         activeCardId: raw.activeCardId,
+        schemaVersion: raw.schemaVersion,
+        accounts: raw.accounts,
+        unassignedBalance: raw.unassignedBalance,
+        cajitas: raw.cajitas,
+        transactions: raw.transactions,
+        assets: raw.assets,
+        monthlySnapshots: raw.monthlySnapshots,
       }
     : {
         ...INITIAL_FINANCIAL_STATE,

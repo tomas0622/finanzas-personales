@@ -27,10 +27,29 @@ interface JsonGuideModalProps {
 type ModalTab = 'AI_PROMPT' | 'PASTE_JSON' | 'FILE_TEMPLATE';
 
 const V3_SCHEMA_EXAMPLE_OBJECT = {
+  schemaVersion: 4,
   appTitle: 'MI FINANZA',
   theme: 'light',
   currentMonthLabel: 'Diciembre 2026',
   targetMonthlyBuffer: 800000,
+  accounts: [
+    {
+      id: 'acc-nu',
+      bankId: 'nu',
+      name: 'Cuenta Nu (Cajitas)',
+      type: 'SAVINGS',
+      balance: 2000000,
+      annualYieldEa: 9.25,
+    },
+  ],
+  assets: [
+    {
+      id: 'ast-1',
+      name: 'Vehículo / Bien ejemplo (si no hay, deja [])',
+      estimatedValue: 10000000,
+      ownershipPercent: 100,
+    },
+  ],
   incomes: {
     salary: 3500000,
     savingsNov: 0,
@@ -157,20 +176,19 @@ const V3_SCHEMA_EXAMPLE_OBJECT = {
   ],
 };
 
-const AI_BUILDER_PROMPT = `Actúa como un asistente financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON de configuración (esquema v3 multi-banco) para mi app de finanzas personales.
+const AI_BUILDER_PROMPT = `Actúa como un arquitecto financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON de configuración (esquema v4 modelo Cajitas Multi-Banco) para mi app de finanzas personales.
 
-Por favor hazme las preguntas necesarias de forma ordenada y sencilla (agrupadas en 3 o 4 bloques cortos):
-1. Nombre para mi panel (ej. "MI FINANZA"), mes actual (ej. "Diciembre 2026") y cuánto dinero libre mínimo quiero dejar cada mes en mi bolsillo personal (por defecto 800000).
-2. Mis ingresos del mes actual ("salary", "savingsNov", "extras") y lo proyectado para el próximo mes ("primaDic", "savingsDic").
-3. Mis gastos fijos ("fixedExpenses"): nombre, monto, si está activo, si lo pago por Débito ("CASH") o con Tarjeta de Crédito ("CREDIT"), y su frecuencia ("MONTHLY" si es mensual o "BIWEEKLY" si es quincenal — en "BIWEEKLY" la app multiplica el monto x2 al mes).
-4. Mis deudas/cuotas activas ("customDebts", también con "frequency": "MONTHLY" o "BIWEEKLY"), TODAS mis tarjetas de crédito de cualquier banco ("cards" con sus "statements" y "purchases" diferidas; o [] si no tengo tarjetas) y mis eventos puntuales del mes actual ("startMonth": "CURRENT") o próximo ("startMonth": "NEXT") en "customSpecialExpenses".
+Por favor hazme las preguntas necesarias de forma ordenada y sencilla (agrupadas en 4 bloques cortos):
+1. Nombre para mi panel (ej. "MI FINANZA"), mes actual (ej. "Diciembre 2026"), meta libre mensual para mi bolsillo personal (ej. 800000) y mis **cuentas bancarias líquidas reales hoy** ("accounts": banco, nombre, saldo real sumando cuenta + cajitas de ese banco, y rendimiento E.A. % si aplica).
+2. Mis ingresos del mes actual ("salary", "savingsNov", "extras"), lo proyectado para el próximo mes ("primaDic", "savingsDic") y cuentas por cobrar ("incomeEntries").
+3. Mis gastos fijos ("fixedExpenses"): nombre, monto, si está activo, si lo pago por Débito ("CASH") o con Tarjeta de Crédito ("CREDIT"), categoría ("vivienda", "transporte", "servicios", "personal", "otros") y frecuencia ("MONTHLY" o "BIWEEKLY").
+4. Mis deudas/cuotas activas ("customDebts" con "interestRateMv" y "remainingInstallments"), TODAS mis tarjetas de crédito de cualquier banco ("cards" con sus "statements" y "purchases" diferidas; o [] si no tengo tarjetas), bienes opcionales ("assets" con "ownershipPercent"), eventos futuros ("customSpecialExpenses") y reglas de Apple Pay/Siri ("merchantRules").
 
 Reglas estrictas para el JSON final que me entregarás cuando responda tus preguntas:
 - Todos los montos deben ser números enteros en pesos sin puntos, comas ni signo $ (ejemplo: 3500000).
-- Todos los arreglos muestran abajo un objeto de ejemplo con sus llaves exactas; si un arreglo no tiene registros reales del usuario (como "pocketExpenses", "cards", "purchases" o "customDebts"), déjalo vacío [] sin inventar datos de ejemplo.
-- El sistema soporta cualquier banco en "cards": usa en "bankId" el que corresponda ("nu", "bancolombia", "davivienda", "rappicard", "lulo", "bogota", "custom") y puedes agregar múltiples tarjetas en el arreglo "cards".
-- En "incomeEntries" puedes registrar ingresos adicionales ("RECEIVED" o "PENDING" para cuentas por cobrar) y en "merchantRules" reglas de autoclasificación por palabra clave ("keyword" en minúsculas → "fixedExpenseId" para marcar ese gasto fijo como pagado al llegar por Apple Pay).
-- Entrega ÚNICAMENTE un bloque de código JSON válido con esta estructura exacta v3 (sin texto adicional después):
+- La app migrará automáticamente tus rubros a Cajitas manteniendo el invariante Σ accounts = unassignedBalance + Σ cajitas.
+- Si un arreglo no tiene registros reales del usuario (como "pocketExpenses", "cards", "purchases", "assets" o "customDebts"), déjalo vacío [] sin inventar datos.
+- Entrega ÚNICAMENTE un bloque de código JSON válido con esta estructura exacta (sin texto adicional después):
 
 ${JSON.stringify(V3_SCHEMA_EXAMPLE_OBJECT, null, 2)}
 

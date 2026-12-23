@@ -106,8 +106,8 @@ describe('Auditor y Motor Financiero', () => {
 
   it('Genera el exporte para Gemini y las Notas de iPhone con formato markdown limpio', () => {
     const geminiMd = generateGeminiExportMarkdown(INITIAL_FINANCIAL_STATE);
-    expect(geminiMd).toContain('### REPORTE FINANCIERO Y AUDITORÍA DE FLUJO DE CAJA');
-    expect(geminiMd).toContain('3.500.000');
+    expect(geminiMd).toContain('### REPORTE FINANCIERO INTEGRAL v4');
+    expect(geminiMd).toContain('4.100.000');
     expect(geminiMd).toContain('2.000.000');
 
     const notesTxt = generateIPhoneNotesFormat(INITIAL_FINANCIAL_STATE);
