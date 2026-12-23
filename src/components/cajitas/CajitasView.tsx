@@ -499,7 +499,26 @@ export function CajitasView() {
               ? Math.max(0, c.balance) + (c.spentThisMonth || 0)
               : Math.max(0, c.balance);
           const isMonthlyFunded100 = Boolean(isTrackableMonthly && target > 0 && fundedVal >= target && !c.isPaid);
-          const alreadyCoveredGoal = Boolean(c.isPaid || isMonthlyFunded100);
+          const isGoalOrEventType =
+            c.cajitaType === 'EVENT' || c.cajitaType === 'GOAL' || c.cajitaType === 'SINKING_FUND';
+          const isEventPaid = Boolean(c.cajitaType === 'EVENT' && c.isPaid === true);
+          const isGoalFunded100 = Boolean(isGoalOrEventType && target > 0 && c.balance >= target && !isEventPaid);
+
+          const linkedCard = c.cajitaType === 'CREDIT_CARD_RESERVE' ? cards.find((cd) => cd.id === c.linkedCardId) : undefined;
+          const resNext = Math.max(0, c.reservedNextStatement || 0);
+          const resCurrent =
+            typeof c.reservedCurrentStatement === 'number'
+              ? c.reservedCurrentStatement
+              : Math.max(0, c.balance - resNext);
+          const reserveTarget =
+            c.monthlyTarget && c.monthlyTarget > 0
+              ? c.monthlyTarget
+              : linkedCard?.statements?.[0]?.minimumPayment ?? linkedCard?.minimumPayment ?? 0;
+          const isCardReserveCovered = Boolean(
+            c.cajitaType === 'CREDIT_CARD_RESERVE' && reserveTarget > 0 && resCurrent >= reserveTarget
+          );
+
+          const alreadyCoveredGoal = Boolean(c.isPaid || isMonthlyFunded100 || isGoalFunded100 || isCardReserveCovered);
           const spentShown =
             typeof c.spentThisMonth === 'number' && c.spentThisMonth > 0
               ? c.spentThisMonth
@@ -560,7 +579,7 @@ export function CajitasView() {
                 </div>
               </div>
 
-              {(isFixedType || isMonthlyFunded100) && (
+              {(isFixedType || isMonthlyFunded100 || isEventPaid || isGoalFunded100 || isCardReserveCovered) && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {isFixedType && (
                     <button
@@ -580,6 +599,21 @@ export function CajitasView() {
                       ✓ Mes fondeado (100%)
                     </span>
                   )}
+                  {isEventPaid && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-teal-soft)] text-[var(--accent-teal)]">
+                      ✓ Evento cubierto
+                    </span>
+                  )}
+                  {isGoalFunded100 && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-teal-soft)] text-[var(--accent-teal)]">
+                      ✓ Meta fondeada (100%)
+                    </span>
+                  )}
+                  {isCardReserveCovered && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-teal-soft)] text-[var(--accent-teal)]">
+                      ✓ Corte cubierto (100%)
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -592,13 +626,7 @@ export function CajitasView() {
                   {formatCop(c.balance)}
                 </span>
                 {c.cajitaType === 'CREDIT_CARD_RESERVE' ? (() => {
-                  const linkedCard = cards.find((cd) => cd.id === c.linkedCardId);
-                  const currentDue = linkedCard?.statements?.[0]?.minimumPayment ?? linkedCard?.minimumPayment ?? target;
-                  const resNext = Math.max(0, c.reservedNextStatement || 0);
-                  const resCurrent =
-                    typeof c.reservedCurrentStatement === 'number'
-                      ? c.reservedCurrentStatement
-                      : Math.max(0, c.balance - resNext);
+                  const currentDue = reserveTarget;
                   const curPct = currentDue > 0 ? Math.min(100, Math.max(0, (resCurrent / currentDue) * 100)) : 100;
                   return (
                     <div className="mt-2 space-y-1.5">
