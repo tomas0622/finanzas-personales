@@ -9,7 +9,7 @@ import { MonthClosingWizard } from './MonthClosingWizard';
 type TxFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'DEBT_PAYMENT';
 
 export function LedgerV4() {
-  const { state, revertTransactionV4, convertCredit1xToInstallments } = useFinance();
+  const { state, revertTransactionV4, convertCredit1xToInstallments, resolveAlreadyPaidAlert } = useFinance();
   const transactions = state.transactions || [];
   const snapshots = state.monthlySnapshots || [];
   const cajitas = state.cajitas || [];
@@ -138,6 +138,21 @@ export function LedgerV4() {
                             1 cuota · Corte {tx.statementTarget === 'CURRENT' ? 'actual' : 'próximo'}
                           </span>
                         )}
+                        {tx.alreadyPaidAlert === 'PENDING' && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]">
+                            Rubro ya cubierto este mes
+                          </span>
+                        )}
+                        {tx.alreadyPaidAlert === 'IGNORED' && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--surface-raised)] text-[var(--text-tertiary)]">
+                            Ignorado
+                          </span>
+                        )}
+                        {tx.alreadyPaidAlert === 'ADVANCED_NEXT_MONTH' && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent-teal-soft)] text-[var(--accent-teal)]">
+                            Adelanto próximo mes
+                          </span>
+                        )}
                       </div>
                       <span className="text-[11px] text-[var(--text-tertiary)] block mt-0.5">
                         {tx.date}
@@ -194,7 +209,38 @@ export function LedgerV4() {
                     </div>
                   </div>
 
-                  {canConvert1x && (
+                  {tx.alreadyPaidAlert === 'PENDING' && (
+                    <div className="pt-2 border-t border-[var(--accent-amber)]/30 space-y-2">
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        Este gasto fijo ya figuraba cubierto al 100%. No tocamos tu bolsillo ni hicimos sobregiro. ¿Qué deseas hacer?
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => resolveAlreadyPaidAlert(tx.id, 'IGNORE')}
+                          className="px-2.5 py-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] text-[11px] font-medium text-[var(--text-secondary)]"
+                        >
+                          1) Ignorar / Anular
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => resolveAlreadyPaidAlert(tx.id, 'CHARGE_POCKET')}
+                          className="px-2.5 py-1 rounded-full bg-[var(--accent-amber)] text-white text-[11px] font-semibold"
+                        >
+                          2) Cargar a Bolsillo Libre
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => resolveAlreadyPaidAlert(tx.id, 'ADVANCE_NEXT_MONTH')}
+                          className="px-2.5 py-1 rounded-full bg-[var(--accent-blue)] text-white text-[11px] font-semibold"
+                        >
+                          3) Adelanto próximo mes
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {canConvert1x && tx.alreadyPaidAlert !== 'PENDING' && (
                     <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--border-primary)]/60">
                       <button
                         type="button"

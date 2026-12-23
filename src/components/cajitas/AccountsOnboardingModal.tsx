@@ -28,7 +28,7 @@ export function AccountsOnboardingModal({ forceOpen = false, onCloseForce }: Acc
           annualYieldEa: a.annualYieldEa,
         }))
       : [
-          { bankId: 'nu', name: 'Cuenta Nu (Cajitas)', type: 'SAVINGS', balance: 0, annualYieldEa: 9.25 },
+          { bankId: 'nu', name: 'Cuenta Nu (Cajitas)', type: 'SAVINGS', balance: 0, annualYieldEa: 9.85 },
           { bankId: 'bancolombia', name: 'Bancolombia / Nómina', type: 'CHECKING', balance: 0 },
         ]
   );

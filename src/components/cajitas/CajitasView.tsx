@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { CajitaType } from '@/types/finance';
 import { assertLiquidityInvariant, computeMonthFundingPlan } from '@/domain/cajitasEngine';
-import { formatCop } from '@/domain/financialEngine';
+import { formatCop, getConsolidatedCards } from '@/domain/financialEngine';
 import {
   Box,
   Plus,
@@ -41,6 +41,7 @@ export function CajitasView() {
   } = useFinance();
 
   const cajitas = state.cajitas || [];
+  const cards = getConsolidatedCards(state);
   const accounts = state.accounts || [];
   const invariant = assertLiquidityInvariant(state);
   const fundingPlan = computeMonthFundingPlan(state);
@@ -68,7 +69,7 @@ export function CajitasView() {
   const [newType, setNewType] = useState<CajitaType>('GOAL');
   const [newTarget, setNewTarget] = useState('');
   const [newDate, setNewDate] = useState('');
-  const [newYield, setNewYield] = useState('9.25');
+  const [newYield, setNewYield] = useState('9.85');
 
   // Convert 1x alert to installments
   const [convertingTxId, setConvertingTxId] = useState<string | null>(null);
@@ -498,18 +499,47 @@ export function CajitasView() {
                 >
                   {formatCop(c.balance)}
                 </span>
-                {target > 0 && (
-                  <div className="mt-1.5 space-y-1">
-                    <div className="w-full h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
-                      <div
-                        style={{ width: `${pct}%` }}
-                        className={`h-full rounded-full ${isNegative ? 'bg-[var(--accent-rose)]' : 'bg-[var(--accent-teal)]'}`}
-                      />
+                {c.cajitaType === 'CREDIT_CARD_RESERVE' ? (() => {
+                  const linkedCard = cards.find((cd) => cd.id === c.linkedCardId);
+                  const currentDue = linkedCard?.statements?.[0]?.minimumPayment ?? linkedCard?.minimumPayment ?? target;
+                  const resNext = Math.max(0, c.reservedNextStatement || 0);
+                  const resCurrent =
+                    typeof c.reservedCurrentStatement === 'number'
+                      ? c.reservedCurrentStatement
+                      : Math.max(0, c.balance - resNext);
+                  const curPct = currentDue > 0 ? Math.min(100, Math.max(0, (resCurrent / currentDue) * 100)) : 100;
+                  return (
+                    <div className="mt-2 space-y-1.5">
+                      <div className="w-full h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
+                        <div
+                          style={{ width: `${curPct}%` }}
+                          className="h-full rounded-full bg-[var(--accent-teal)]"
+                        />
+                      </div>
+                      <span className="text-[11px] tabular-nums text-[var(--text-secondary)] block">
+                        Corte actual (pago día {linkedCard?.payDay ?? '—'}): {formatCop(resCurrent)} / {formatCop(currentDue)}
+                      </span>
+                      {resNext > 0 && (
+                        <span className="text-[11px] tabular-nums text-[var(--text-tertiary)] block">
+                          Próximo corte (post-día {linkedCard?.cutDay ?? '—'}): {formatCop(resNext)}
+                        </span>
+                      )}
                     </div>
-                    <span className="text-[11px] tabular-nums text-[var(--text-tertiary)] block">
-                      Meta: {formatCop(target)}
-                    </span>
-                  </div>
+                  );
+                })() : (
+                  target > 0 && (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="w-full h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
+                        <div
+                          style={{ width: `${pct}%` }}
+                          className={`h-full rounded-full ${isNegative ? 'bg-[var(--accent-rose)]' : 'bg-[var(--accent-teal)]'}`}
+                        />
+                      </div>
+                      <span className="text-[11px] tabular-nums text-[var(--text-tertiary)] block">
+                        Meta: {formatCop(target)}
+                      </span>
+                    </div>
+                  )
                 )}
               </div>
 

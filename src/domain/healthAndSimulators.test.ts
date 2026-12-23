@@ -64,6 +64,24 @@ describe('healthAndSimulators v4', () => {
     expect(health.alerts.some((a) => a.title.includes('1 cuota restante'))).toBe(true);
     const future = projectFuture12Months(v4);
     expect(future).toHaveLength(12);
+
+    // Debt shut-off test: debt with balance $400k and quota $224k liquidates in 2 months and stops in month 3
+    const withShortDebt = migrateV3ToV4({
+      ...INITIAL_FINANCIAL_STATE,
+      isDemoSeed: false,
+      activeMonthKey: '2026-12',
+      incomes: { salary: 4000000, savingsNov: 0, primaDic: 0, extras: 0 },
+      fixedExpenses: [],
+      customDebts: [
+        { id: 'd-short', name: 'Corto', monthlyQuota: 200000, remainingBalance: 400000, interestRateMv: 0, extraPaymentThisMonth: 0, isActive: true },
+      ],
+      cards: [],
+    });
+    const shutOffRows = projectFuture12Months(withShortDebt);
+    expect(shutOffRows[0].debtQuotasTotal).toBe(200000);
+    expect(shutOffRows[1].debtQuotasTotal).toBe(200000);
+    expect(shutOffRows[2].debtQuotasTotal).toBe(0);
+    expect(shutOffRows[2].freedNotes.some((n) => n.includes('Corto finalizada'))).toBe(true);
   });
 
   it('simulates purchase viability and debt acceleration (Avalanche saves interest)', () => {

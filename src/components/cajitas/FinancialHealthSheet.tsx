@@ -153,8 +153,8 @@ export function FinancialHealthSheet({
             title="Peso de tus deudas"
             subtitle="DTI · Cuotas fijas + diferidos > 1 cuota"
             value={`${report.dtiPct}%`}
-            tone={report.dtiPct <= 30 ? 'teal' : report.dtiPct <= 35 ? 'amber' : 'rose'}
-            explanation={`Tus cuotas de créditos fijos y diferidos suman ${formatCop(report.monthlyDebtAndDeferredQuotas)} sobre tu salario base (excluye compras a 1 cuota cubiertas por Cajitas). Mantenerlo ≤ 30% protege tu flujo mensual.`}
+            tone={report.dtiPct < 25 ? 'teal' : report.dtiPct <= 35 ? 'amber' : 'rose'}
+            explanation={`Tus cuotas de créditos fijos y diferidos suman ${formatCop(report.monthlyDebtAndDeferredQuotas)} sobre tu salario base (excluye compras a 1 cuota cubiertas por Cajitas). Mantenerlo por debajo de 25% es óptimo y entre 25%–35% requiere precaución.`}
           />
 
           <MetricTile

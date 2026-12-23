@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { generateGeminiExportMarkdown } from '@/domain/financialEngine';
+import { generateGeminiExportMarkdown } from '@/domain/aiReportExport';
 import { Sparkles, Copy, Check, X, ShieldAlert } from 'lucide-react';
 
 interface GeminiExportModalProps {

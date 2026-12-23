@@ -6,7 +6,21 @@ import { calculateCurrentMonth, getConsolidatedCards } from '@/domain/financialE
  */
 export function migrateV3ToV4(state: FinancialState): FinancialState {
   if (state.schemaVersion === 4 && Array.isArray(state.cajitas)) {
-    return state;
+    // Ensure CREDIT_CARD_RESERVE cajitas preserve reservedCurrentStatement + reservedNextStatement === balance
+    const syncedCajitas = state.cajitas.map((c) => {
+      if (c.cajitaType !== 'CREDIT_CARD_RESERVE') return c;
+      const nextRes = Math.max(0, c.reservedNextStatement || 0);
+      const curRes =
+        typeof c.reservedCurrentStatement === 'number'
+          ? c.reservedCurrentStatement
+          : c.balance - nextRes;
+      return {
+        ...c,
+        reservedCurrentStatement: curRes,
+        reservedNextStatement: nextRes,
+      };
+    });
+    return { ...state, cajitas: syncedCajitas };
   }
 
   const cajitas: Cajita[] = [];
@@ -16,12 +30,14 @@ export function migrateV3ToV4(state: FinancialState): FinancialState {
     const isAccum = accumulativePattern.test(fx.name);
     const isEssential =
       fx.category === 'vivienda' || fx.category === 'transporte' || fx.category === 'servicios';
+    const bal = fx.isPaid ? 0 : Math.max(0, fx.amount - (fx.spentAmount || 0));
     cajitas.push({
       id: `caj-fx-${fx.id}`,
       name: fx.name,
       cajitaType: isAccum ? 'FIXED_ACCUMULATIVE' : 'FIXED_MONTHLY',
-      balance: fx.isPaid ? 0 : Math.max(0, fx.amount - (fx.spentAmount || 0)),
+      balance: bal,
       monthlyTarget: fx.amount,
+      fundedThisMonth: fx.isPaid ? fx.amount : bal + (fx.spentAmount || 0),
       overflowToPocket: isAccum,
       linkedFixedId: fx.id,
       isEssential,
@@ -38,6 +54,7 @@ export function migrateV3ToV4(state: FinancialState): FinancialState {
     cajitaType: 'POCKET',
     balance: Math.max(0, current.pocketAvailable),
     monthlyTarget: state.targetMonthlyBuffer || 0,
+    fundedThisMonth: current.pocketAvailable + current.pocketSpent,
     spentThisMonth: current.pocketSpent,
     isEssential: false,
     isActive: true,
@@ -51,6 +68,7 @@ export function migrateV3ToV4(state: FinancialState): FinancialState {
       balance: 0,
       goalTarget: ev.totalAmount,
       monthlyTarget: ev.monthlyPayment,
+      fundedThisMonth: 0,
       isEssential: false,
       isActive: true,
     });
@@ -64,7 +82,10 @@ export function migrateV3ToV4(state: FinancialState): FinancialState {
       cajitaType: 'CREDIT_CARD_RESERVE',
       balance: 0,
       monthlyTarget: card.statements?.[0]?.minimumPayment ?? card.minimumPayment ?? 0,
+      fundedThisMonth: 0,
       linkedCardId: card.id,
+      reservedCurrentStatement: 0,
+      reservedNextStatement: 0,
       isEssential: false,
       isActive: true,
     });
@@ -78,7 +99,7 @@ export function migrateV3ToV4(state: FinancialState): FinancialState {
     goalRole: 'EMERGENCY_FUND',
     balance: savingsDic,
     goalTarget: Math.max(6000000, savingsDic),
-    annualYieldEa: 9.25,
+    annualYieldEa: 9.85,
     isEssential: false,
     isActive: true,
   });

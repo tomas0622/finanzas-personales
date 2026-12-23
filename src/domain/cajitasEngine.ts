@@ -59,9 +59,20 @@ export function getOrCreateCardReserveCajita(
     balance: 0,
     monthlyTarget: card.statements?.[0]?.minimumPayment ?? card.minimumPayment ?? 0,
     linkedCardId: card.id,
+    reservedCurrentStatement: 0,
+    reservedNextStatement: 0,
     isActive: true,
   };
   return { cajitas: [...cajitas, created], reserve: created };
+}
+
+function getReserveBreakdown(c: Cajita): { current: number; next: number } {
+  const next = Math.max(0, c.reservedNextStatement || 0);
+  const current =
+    typeof c.reservedCurrentStatement === 'number'
+      ? c.reservedCurrentStatement
+      : Math.max(0, c.balance - next);
+  return { current, next };
 }
 
 export function recordIncomeV4(
@@ -121,6 +132,8 @@ export function recordExpenseCashV4(
     accountId?: string;
     cajitaId: string;
     source: LedgerTransaction['source'];
+    alreadyPaidAlert?: LedgerTransaction['alreadyPaidAlert'];
+    isExtraAdvance?: boolean;
   }
 ): FinancialState {
   const amount = Math.max(0, Math.round(input.amount));
@@ -131,16 +144,78 @@ export function recordExpenseCashV4(
     ? input.accountId
     : accounts[0].id;
 
-  // Smart overdraft: Cajita can go negative; Σ accounts === unassigned + Σ cajitas remains exact
-  const updatedCajitas = (state.cajitas || []).map((c) =>
-    c.id === input.cajitaId
-      ? {
+  const cajitas = state.cajitas || [];
+  const destCajita = cajitas.find((c) => c.id === input.cajitaId);
+  const pocketCajita = cajitas.find((c) => c.cajitaType === 'POCKET');
+
+  let nextUnassigned = state.unassignedBalance || 0;
+  let updatedCajitas = cajitas;
+  let linkedFixedPaidId: string | undefined;
+
+  if (input.cajitaId === 'UNASSIGNED') {
+    nextUnassigned -= amount;
+  } else if (
+    destCajita &&
+    destCajita.id !== pocketCajita?.id &&
+    destCajita.overflowToPocket &&
+    pocketCajita &&
+    amount > Math.max(0, destCajita.balance)
+  ) {
+    const deductFromTarget = Math.max(0, destCajita.balance);
+    const excessToPocket = amount - deductFromTarget;
+    updatedCajitas = cajitas.map((c) => {
+      if (c.id === destCajita.id) {
+        const nextSpent = (c.spentThisMonth || 0) + amount;
+        const autoPaid =
+          c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE'
+            ? c.monthlyTarget
+              ? nextSpent >= c.monthlyTarget
+              : true
+            : c.isPaid;
+        if (autoPaid && c.linkedFixedId) linkedFixedPaidId = c.linkedFixedId;
+        return {
           ...c,
-          balance: c.balance - amount,
-          spentThisMonth: (c.spentThisMonth || 0) + amount,
+          balance: c.balance - deductFromTarget,
+          spentThisMonth: nextSpent,
+          isPaid: autoPaid,
+        };
+      }
+      if (c.id === pocketCajita.id) {
+        return {
+          ...c,
+          balance: c.balance - excessToPocket,
+          spentThisMonth: (c.spentThisMonth || 0) + excessToPocket,
+        };
+      }
+      return c;
+    });
+  } else {
+    // Smart overdraft: Cajita can go negative; Σ accounts === unassigned + Σ cajitas remains exact
+    updatedCajitas = cajitas.map((c) => {
+      if (c.id !== input.cajitaId) return c;
+      const nextBalance = c.balance - amount;
+      const nextSpent = (c.spentThisMonth || 0) + amount;
+      let nextPaid = c.isPaid;
+      if (c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE') {
+        if ((c.monthlyTarget && nextSpent >= c.monthlyTarget) || (c.cajitaType === 'FIXED_MONTHLY' && nextBalance <= 0)) {
+          nextPaid = true;
+          if (c.linkedFixedId) linkedFixedPaidId = c.linkedFixedId;
         }
-      : c
-  );
+      }
+      return {
+        ...c,
+        balance: nextBalance,
+        spentThisMonth: nextSpent,
+        isPaid: nextPaid,
+      };
+    });
+  }
+
+  const nextFixedExpenses = linkedFixedPaidId
+    ? (state.fixedExpenses || []).map((f) =>
+        f.id === linkedFixedPaidId ? { ...f, isPaid: true } : f
+      )
+    : state.fixedExpenses;
 
   const tx: LedgerTransaction = {
     id: `tx-cash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -150,6 +225,8 @@ export function recordExpenseCashV4(
     date: input.date,
     accountId: targetAccountId,
     fromCajitaId: input.cajitaId,
+    alreadyPaidAlert: input.alreadyPaidAlert,
+    isExtraAdvance: input.isExtraAdvance,
     source: input.source,
   };
 
@@ -158,7 +235,9 @@ export function recordExpenseCashV4(
     accounts: accounts.map((a) =>
       a.id === targetAccountId ? { ...a, balance: a.balance - amount } : a
     ),
+    unassignedBalance: nextUnassigned,
     cajitas: updatedCajitas,
+    fixedExpenses: nextFixedExpenses,
     transactions: [tx, ...(state.transactions || [])],
   };
 }
@@ -172,6 +251,9 @@ export function recordExpenseCredit1xV4(
     cardId: string;
     cajitaId: string;
     source: LedgerTransaction['source'];
+    alreadyPaidAlert?: LedgerTransaction['alreadyPaidAlert'];
+    isExtraAdvance?: boolean;
+    forceStatementTarget?: 'CURRENT' | 'NEXT';
   }
 ): FinancialState {
   const amount = Math.max(0, Math.round(input.amount));
@@ -182,30 +264,63 @@ export function recordExpenseCredit1xV4(
   if (!card) return state;
 
   const dayOfMonth = Number((input.date || '').split('-')[2] || new Date().getDate());
-  const statementTarget: 'CURRENT' | 'NEXT' = dayOfMonth <= card.cutDay ? 'CURRENT' : 'NEXT';
+  const statementTarget: 'CURRENT' | 'NEXT' =
+    input.forceStatementTarget ?? (dayOfMonth <= card.cutDay ? 'CURRENT' : 'NEXT');
 
   const { cajitas: withReserve, reserve } = getOrCreateCardReserveCajita(state.cajitas || [], card);
-  const fromCajita = withReserve.find((c) => c.id === input.cajitaId);
-  const availableInSource = Math.max(0, fromCajita?.balance || 0);
+  const fromCajita = input.cajitaId === 'UNASSIGNED'
+    ? undefined
+    : withReserve.find((c) => c.id === input.cajitaId);
+  const availableInSource =
+    input.cajitaId === 'UNASSIGNED'
+      ? Math.max(0, state.unassignedBalance || 0)
+      : Math.max(0, fromCajita?.balance || 0);
   const coveredToReserve = Math.min(availableInSource, amount);
   const uncoveredAmount = amount - coveredToReserve;
+  let nextUnassigned = state.unassignedBalance || 0;
+  let linkedFixedPaidId: string | undefined;
+
+  if (input.cajitaId === 'UNASSIGNED') {
+    nextUnassigned -= coveredToReserve;
+  }
 
   const updatedCajitas = withReserve.map((c) => {
     if (c.id === input.cajitaId && c.id !== reserve.id) {
+      const nextBal = c.balance - coveredToReserve;
+      const nextSpent = (c.spentThisMonth || 0) + amount;
+      let nextPaid = c.isPaid;
+      if (c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE') {
+        if ((c.monthlyTarget && nextSpent >= c.monthlyTarget) || (c.cajitaType === 'FIXED_MONTHLY' && nextBal <= 0 && coveredToReserve > 0)) {
+          nextPaid = true;
+          if (c.linkedFixedId) linkedFixedPaidId = c.linkedFixedId;
+        }
+      }
       return {
         ...c,
-        balance: c.balance - coveredToReserve,
-        spentThisMonth: (c.spentThisMonth || 0) + amount,
+        balance: nextBal,
+        spentThisMonth: nextSpent,
+        isPaid: nextPaid,
       };
     }
     if (c.id === reserve.id) {
+      const { current, next } = getReserveBreakdown(c);
+      const nextCur = statementTarget === 'CURRENT' ? current + coveredToReserve : current;
+      const nextNext = statementTarget === 'NEXT' ? next + coveredToReserve : next;
       return {
         ...c,
-        balance: c.balance + coveredToReserve,
+        balance: nextCur + nextNext,
+        reservedCurrentStatement: nextCur,
+        reservedNextStatement: nextNext,
       };
     }
     return c;
   });
+
+  const nextFixedExpenses = linkedFixedPaidId
+    ? (state.fixedExpenses || []).map((f) =>
+        f.id === linkedFixedPaidId ? { ...f, isPaid: true } : f
+      )
+    : state.fixedExpenses;
 
   const updatedCards = cards.map((c) => {
     if (c.id !== card.id) return c;
@@ -245,15 +360,79 @@ export function recordExpenseCredit1xV4(
     coveredToReserveAmount: coveredToReserve,
     uncoveredAmount,
     uncoveredResolution: uncoveredAmount > 0 ? 'UNRESOLVED' : undefined,
+    alreadyPaidAlert: input.alreadyPaidAlert,
+    isExtraAdvance: input.isExtraAdvance,
     source: input.source,
   };
 
   return {
     ...state,
+    unassignedBalance: nextUnassigned,
     cajitas: updatedCajitas,
+    fixedExpenses: nextFixedExpenses,
     cards: updatedCards,
     transactions: [tx, ...(state.transactions || [])],
   };
+}
+
+/**
+ * Resolves a pending "Rubro ya cubierto este mes" alert in 1 tap:
+ * 1) IGNORE -> dismisses without altering balances
+ * 2) CHARGE_POCKET -> charges Bolsillo Libre cleanly
+ * 3) ADVANCE_NEXT_MONTH -> pays from Unassigned / Next Cut without touching current pocket or fixed Cajita
+ */
+export function resolveAlreadyPaidAlertV4(
+  state: FinancialState,
+  txId: string,
+  resolution: 'IGNORE' | 'CHARGE_POCKET' | 'ADVANCE_NEXT_MONTH'
+): FinancialState {
+  const tx = (state.transactions || []).find((t) => t.id === txId);
+  if (!tx || tx.alreadyPaidAlert !== 'PENDING') return state;
+
+  if (resolution === 'IGNORE') {
+    return {
+      ...state,
+      transactions: (state.transactions || []).map((t) =>
+        t.id === txId ? { ...t, alreadyPaidAlert: 'IGNORED' } : t
+      ),
+    };
+  }
+
+  const withoutPending: FinancialState = {
+    ...state,
+    transactions: (state.transactions || []).filter((t) => t.id !== txId),
+  };
+
+  const pocketCajita = (withoutPending.cajitas || []).find((c) => c.cajitaType === 'POCKET');
+  const targetBucket =
+    resolution === 'CHARGE_POCKET' && pocketCajita ? pocketCajita.id : 'UNASSIGNED';
+  const alertFlag: LedgerTransaction['alreadyPaidAlert'] =
+    resolution === 'CHARGE_POCKET' ? 'CHARGED_POCKET' : 'ADVANCED_NEXT_MONTH';
+
+  if (tx.kind === 'EXPENSE_CREDIT_1X' && tx.cardId) {
+    return recordExpenseCredit1xV4(withoutPending, {
+      amount: tx.amount,
+      description: tx.description,
+      date: tx.date,
+      cardId: tx.cardId,
+      cajitaId: targetBucket,
+      source: tx.source,
+      alreadyPaidAlert: alertFlag,
+      isExtraAdvance: resolution === 'ADVANCE_NEXT_MONTH',
+      forceStatementTarget: resolution === 'ADVANCE_NEXT_MONTH' ? 'NEXT' : tx.statementTarget,
+    });
+  }
+
+  return recordExpenseCashV4(withoutPending, {
+    amount: tx.amount,
+    description: tx.description,
+    date: tx.date,
+    accountId: tx.accountId,
+    cajitaId: targetBucket,
+    source: tx.source,
+    alreadyPaidAlert: alertFlag,
+    isExtraAdvance: resolution === 'ADVANCE_NEXT_MONTH',
+  });
 }
 
 export function coverUncoveredCreditTxV4(
@@ -281,9 +460,18 @@ export function coverUncoveredCreditTxV4(
     );
   }
 
-  nextCajitas = nextCajitas.map((c) =>
-    c.id === tx.toCajitaId ? { ...c, balance: c.balance + needed } : c
-  );
+  nextCajitas = nextCajitas.map((c) => {
+    if (c.id !== tx.toCajitaId) return c;
+    const { current, next } = getReserveBreakdown(c);
+    const nextCur = tx.statementTarget === 'NEXT' ? current : current + needed;
+    const nextNext = tx.statementTarget === 'NEXT' ? next + needed : next;
+    return {
+      ...c,
+      balance: nextCur + nextNext,
+      reservedCurrentStatement: nextCur,
+      reservedNextStatement: nextNext,
+    };
+  });
 
   return {
     ...state,
@@ -337,7 +525,15 @@ export function convertCredit1xToInstallmentsV4(
   // 1. Reverse exact covered amount: Reserve -> source Cajita
   const updatedCajitas = (state.cajitas || []).map((c) => {
     if (c.id === tx.toCajitaId) {
-      return { ...c, balance: c.balance - covered };
+      const { current, next } = getReserveBreakdown(c);
+      const nextCur = tx.statementTarget === 'NEXT' ? current : Math.max(0, current - covered);
+      const nextNext = tx.statementTarget === 'NEXT' ? Math.max(0, next - covered) : next;
+      return {
+        ...c,
+        balance: c.balance - covered,
+        reservedCurrentStatement: nextCur,
+        reservedNextStatement: nextNext,
+      };
     }
     if (c.id === tx.fromCajitaId) {
       return { ...c, balance: c.balance + covered };
@@ -432,29 +628,46 @@ export function payCreditCardFromReserveV4(
     source: 'MANUAL',
   };
 
+  const nextCards = cards.map((c) => {
+    if (c.id !== card.id) return c;
+    const stmts = [...(c.statements || [])];
+    if (stmts[0]) {
+      stmts[0] = {
+        ...stmts[0],
+        minimumPayment: Math.max(0, stmts[0].minimumPayment - amount),
+      };
+    }
+    return {
+      ...c,
+      totalDebt: Math.max(0, c.totalDebt - amount),
+      statements: stmts,
+    };
+  });
+
+  const paidCard = nextCards.find((c) => c.id === card.id);
+  const currentCleared = (paidCard?.statements?.[0]?.minimumPayment ?? 0) === 0;
+
   return {
     ...state,
     accounts: accounts.map((a) =>
       a.id === targetAccountId ? { ...a, balance: a.balance - amount } : a
     ),
-    cajitas: withReserve.map((c) =>
-      c.id === reserve.id ? { ...c, balance: c.balance - amount } : c
-    ),
-    cards: cards.map((c) => {
-      if (c.id !== card.id) return c;
-      const stmts = [...(c.statements || [])];
-      if (stmts[0]) {
-        stmts[0] = {
-          ...stmts[0],
-          minimumPayment: Math.max(0, stmts[0].minimumPayment - amount),
-        };
-      }
+    cajitas: withReserve.map((c) => {
+      if (c.id !== reserve.id) return c;
+      const { current, next } = getReserveBreakdown(c);
+      const deductCur = Math.min(current, amount);
+      const overflowNext = Math.max(0, amount - deductCur);
+      const remCur = current - deductCur;
+      const remNext = Math.max(0, next - overflowNext);
+      const nextBalance = c.balance - amount;
       return {
         ...c,
-        totalDebt: Math.max(0, c.totalDebt - amount),
-        statements: stmts,
+        balance: nextBalance,
+        reservedCurrentStatement: currentCleared ? Math.max(0, remCur + remNext) : remCur,
+        reservedNextStatement: currentCleared ? 0 : remNext,
       };
     }),
+    cards: nextCards,
     transactions: [tx, ...(state.transactions || [])],
   };
 }
@@ -467,6 +680,7 @@ export function transferBetweenCajitasV4(
     amount: number;
     description: string;
     date: string;
+    countAsFunding?: boolean;
   }
 ): FinancialState {
   const amount = Math.max(0, Math.round(input.amount));
@@ -478,17 +692,43 @@ export function transferBetweenCajitasV4(
   if (input.fromId === 'UNASSIGNED') {
     nextUnassigned -= amount;
   } else {
-    nextCajitas = nextCajitas.map((c) =>
-      c.id === input.fromId ? { ...c, balance: c.balance - amount } : c
-    );
+    nextCajitas = nextCajitas.map((c) => {
+      if (c.id !== input.fromId) return c;
+      if (c.cajitaType === 'CREDIT_CARD_RESERVE') {
+        const { current, next } = getReserveBreakdown(c);
+        const deductCur = Math.min(current, amount);
+        const remNext = Math.max(0, next - Math.max(0, amount - deductCur));
+        return {
+          ...c,
+          balance: c.balance - amount,
+          reservedCurrentStatement: current - deductCur,
+          reservedNextStatement: remNext,
+        };
+      }
+      return { ...c, balance: c.balance - amount };
+    });
   }
 
   if (input.toId === 'UNASSIGNED') {
     nextUnassigned += amount;
   } else {
-    nextCajitas = nextCajitas.map((c) =>
-      c.id === input.toId ? { ...c, balance: c.balance + amount } : c
-    );
+    nextCajitas = nextCajitas.map((c) => {
+      if (c.id !== input.toId) return c;
+      const fundedPatch = input.countAsFunding
+        ? { fundedThisMonth: (c.fundedThisMonth || 0) + amount }
+        : {};
+      if (c.cajitaType === 'CREDIT_CARD_RESERVE') {
+        const { current, next } = getReserveBreakdown(c);
+        return {
+          ...c,
+          ...fundedPatch,
+          balance: c.balance + amount,
+          reservedCurrentStatement: current + amount,
+          reservedNextStatement: next,
+        };
+      }
+      return { ...c, ...fundedPatch, balance: c.balance + amount };
+    });
   }
 
   const tx: LedgerTransaction = {
@@ -608,20 +848,35 @@ export function computeMonthFundingPlan(state: FinancialState): {
 
   for (const c of sorted) {
     let target = c.monthlyTarget || 0;
+    let currentFundedOrBalance = Math.max(c.balance, 0);
+
     if (c.cajitaType === 'CREDIT_CARD_RESERVE' && c.linkedCardId) {
       const card = cards.find((cd) => cd.id === c.linkedCardId);
       target = card?.statements?.[0]?.minimumPayment ?? card?.minimumPayment ?? target;
+      // Only check money reserved for CURRENT statement so post-cutDay charges in reservedNextStatement don't reduce it
+      currentFundedOrBalance = Math.max(0, getReserveBreakdown(c).current);
     } else if (c.cajitaType === 'POCKET') {
       target = c.monthlyTarget ?? state.targetMonthlyBuffer ?? 0;
+      currentFundedOrBalance =
+        typeof c.fundedThisMonth === 'number'
+          ? Math.max(c.fundedThisMonth, c.balance)
+          : Math.max(0, c.balance);
+    } else if (c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE') {
+      if (c.isPaid) {
+        currentFundedOrBalance = Math.max(target, c.balance, c.fundedThisMonth || 0);
+      } else if (typeof c.fundedThisMonth === 'number') {
+        currentFundedOrBalance = Math.max(c.fundedThisMonth, c.balance);
+      }
     } else if (c.cajitaType === 'SINKING_FUND' && c.goalTarget && c.targetDate) {
       const now = new Date();
       const [y, m] = c.targetDate.split('-').map(Number);
       const monthsLeft = Math.max(1, (y - now.getFullYear()) * 12 + (m - (now.getMonth() + 1)));
       target = Math.ceil(Math.max(0, c.goalTarget - c.balance) / monthsLeft);
+      currentFundedOrBalance = typeof c.fundedThisMonth === 'number' ? c.fundedThisMonth : 0;
     }
 
-    // Rule 2: only fund missing gap (never double-fund 1x purchases already moved to reserve)
-    const missing = Math.max(0, target - c.balance);
+    // Rule 2: only fund missing gap (never double-fund already-funded pocket/fixed or 1x purchases already moved to reserve)
+    const missing = Math.max(0, target - currentFundedOrBalance);
     const suggested = Math.min(remainingPool, missing);
     if (missing > 0 || target > 0) {
       allocations.push({
@@ -629,7 +884,7 @@ export function computeMonthFundingPlan(state: FinancialState): {
         name: c.name,
         cajitaType: c.cajitaType,
         suggestedAmount: suggested,
-        currentBalance: c.balance,
+        currentBalance: currentFundedOrBalance,
         targetAmount: target,
       });
       remainingPool = Math.max(0, remainingPool - suggested);
@@ -706,23 +961,63 @@ export function revertLedgerTransactionV4(state: FinancialState, txId: string): 
       nextUnassigned -= tx.amount;
     }
   } else if (tx.kind === 'EXPENSE_CASH') {
+    if (tx.alreadyPaidAlert === 'PENDING') {
+      return {
+        ...state,
+        transactions: (state.transactions || []).filter((t) => t.id !== txId),
+      };
+    }
     nextAccounts = nextAccounts.map((a) =>
       a.id === tx.accountId ? { ...a, balance: a.balance + tx.amount } : a
     );
-    nextCajitas = nextCajitas.map((c) =>
-      c.id === tx.fromCajitaId
-        ? { ...c, balance: c.balance + tx.amount, spentThisMonth: Math.max(0, (c.spentThisMonth || 0) - tx.amount) }
-        : c
-    );
+    if (tx.fromCajitaId === 'UNASSIGNED') {
+      nextUnassigned += tx.amount;
+    } else {
+      nextCajitas = nextCajitas.map((c) => {
+        if (c.id !== tx.fromCajitaId) return c;
+        const nextSpent = Math.max(0, (c.spentThisMonth || 0) - tx.amount);
+        return {
+          ...c,
+          balance: c.balance + tx.amount,
+          spentThisMonth: nextSpent,
+          isPaid: c.monthlyTarget ? nextSpent >= c.monthlyTarget : false,
+        };
+      });
+    }
   } else if (tx.kind === 'EXPENSE_CREDIT_1X') {
+    if (tx.alreadyPaidAlert === 'PENDING') {
+      return {
+        ...state,
+        transactions: (state.transactions || []).filter((t) => t.id !== txId),
+      };
+    }
     const covered = tx.coveredToReserveAmount || 0;
     nextCajitas = nextCajitas.map((c) => {
-      if (c.id === tx.toCajitaId) return { ...c, balance: c.balance - covered };
+      if (c.id === tx.toCajitaId) {
+        const { current, next } = getReserveBreakdown(c);
+        const nextCur = tx.statementTarget === 'NEXT' ? current : Math.max(0, current - covered);
+        const nextNext = tx.statementTarget === 'NEXT' ? Math.max(0, next - covered) : next;
+        return {
+          ...c,
+          balance: c.balance - covered,
+          reservedCurrentStatement: nextCur,
+          reservedNextStatement: nextNext,
+        };
+      }
       if (c.id === tx.fromCajitaId) {
-        return { ...c, balance: c.balance + covered, spentThisMonth: Math.max(0, (c.spentThisMonth || 0) - tx.amount) };
+        const nextSpent = Math.max(0, (c.spentThisMonth || 0) - tx.amount);
+        return {
+          ...c,
+          balance: c.balance + covered,
+          spentThisMonth: nextSpent,
+          isPaid: c.monthlyTarget ? nextSpent >= c.monthlyTarget : false,
+        };
       }
       return c;
     });
+    if (tx.fromCajitaId === 'UNASSIGNED') {
+      nextUnassigned += covered;
+    }
     nextCards = nextCards.map((card) => {
       if (card.id !== tx.cardId) return card;
       const idx = tx.statementTarget === 'CURRENT' ? 0 : 1;

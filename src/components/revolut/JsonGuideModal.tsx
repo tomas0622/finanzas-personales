@@ -26,12 +26,13 @@ interface JsonGuideModalProps {
 
 type ModalTab = 'AI_PROMPT' | 'PASTE_JSON' | 'FILE_TEMPLATE';
 
-const V3_SCHEMA_EXAMPLE_OBJECT = {
+const V4_SCHEMA_EXAMPLE_OBJECT = {
   schemaVersion: 4,
   appTitle: 'MI FINANZA',
   theme: 'light',
   currentMonthLabel: 'Diciembre 2026',
   targetMonthlyBuffer: 800000,
+  unassignedBalance: 200000,
   accounts: [
     {
       id: 'acc-nu',
@@ -39,9 +40,85 @@ const V3_SCHEMA_EXAMPLE_OBJECT = {
       name: 'Cuenta Nu (Cajitas)',
       type: 'SAVINGS',
       balance: 2000000,
-      annualYieldEa: 9.25,
+      annualYieldEa: 9.85,
     },
   ],
+  cajitas: [
+    {
+      id: 'caj-fx-1',
+      name: 'Arriendo',
+      cajitaType: 'FIXED_MONTHLY',
+      balance: 800000,
+      monthlyTarget: 800000,
+      fundedThisMonth: 800000,
+      spentThisMonth: 0,
+      isPaid: false,
+      isEssential: true,
+      linkedFixedId: 'fx-1',
+      overflowToPocket: false,
+      isActive: true,
+    },
+    {
+      id: 'caj-fx-2',
+      name: 'Gasolina',
+      cajitaType: 'FIXED_ACCUMULATIVE',
+      balance: 150000,
+      monthlyTarget: 150000,
+      fundedThisMonth: 150000,
+      spentThisMonth: 0,
+      isPaid: false,
+      isEssential: true,
+      linkedFixedId: 'fx-2',
+      overflowToPocket: true,
+      isActive: true,
+    },
+    {
+      id: 'caj-pocket',
+      name: 'Bolsillo Libre',
+      cajitaType: 'POCKET',
+      balance: 800000,
+      monthlyTarget: 800000,
+      fundedThisMonth: 800000,
+      spentThisMonth: 0,
+      isPaid: false,
+      isEssential: false,
+      overflowToPocket: false,
+      isActive: true,
+    },
+    {
+      id: 'caj-res-card-1',
+      name: 'Reserva Pago Tarjeta Principal',
+      cajitaType: 'CREDIT_CARD_RESERVE',
+      balance: 0,
+      monthlyTarget: 550000,
+      fundedThisMonth: 0,
+      spentThisMonth: 0,
+      isPaid: false,
+      isEssential: false,
+      linkedCardId: 'card-1',
+      reservedCurrentStatement: 0,
+      reservedNextStatement: 0,
+      overflowToPocket: false,
+      isActive: true,
+    },
+    {
+      id: 'caj-goal-emergency',
+      name: 'Fondo de Emergencia',
+      cajitaType: 'GOAL',
+      balance: 250000,
+      monthlyTarget: 0,
+      fundedThisMonth: 250000,
+      spentThisMonth: 0,
+      isPaid: false,
+      isEssential: false,
+      annualYieldEa: 9.85,
+      goalRole: 'EMERGENCY_FUND',
+      overflowToPocket: false,
+      isActive: true,
+    },
+  ],
+  transactions: [],
+  monthlySnapshots: [],
   assets: [
     {
       id: 'ast-1',
@@ -176,21 +253,21 @@ const V3_SCHEMA_EXAMPLE_OBJECT = {
   ],
 };
 
-const AI_BUILDER_PROMPT = `Actúa como un arquitecto financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON de configuración (esquema v4 modelo Cajitas Multi-Banco) para mi app de finanzas personales.
+const AI_BUILDER_PROMPT = `Actúa como un arquitecto financiero amigable y preciso. Necesito que me ayudes a generar el archivo JSON completo (esquema v4 modelo Cajitas Multi-Banco) para mi app de finanzas personales.
 
 Por favor hazme las preguntas necesarias de forma ordenada y sencilla (agrupadas en 4 bloques cortos):
-1. Nombre para mi panel (ej. "MI FINANZA"), mes actual (ej. "Diciembre 2026"), meta libre mensual para mi bolsillo personal (ej. 800000) y mis **cuentas bancarias líquidas reales hoy** ("accounts": banco, nombre, saldo real sumando cuenta + cajitas de ese banco, y rendimiento E.A. % si aplica).
+1. Nombre para mi panel (ej. "MI FINANZA"), mes actual (ej. "Diciembre 2026"), meta libre mensual para mi bolsillo personal (ej. 800000) y mis **cuentas bancarias líquidas reales hoy** ("accounts": banco, nombre, saldo real sumando cuenta + cajitas de ese banco, y rendimiento E.A. % si aplica, ej. 9.85% E.A. en Nu).
 2. Mis ingresos del mes actual ("salary", "savingsNov", "extras"), lo proyectado para el próximo mes ("primaDic", "savingsDic") y cuentas por cobrar ("incomeEntries").
-3. Mis gastos fijos ("fixedExpenses"): nombre, monto, si está activo, si lo pago por Débito ("CASH") o con Tarjeta de Crédito ("CREDIT"), categoría ("vivienda", "transporte", "servicios", "personal", "otros") y frecuencia ("MONTHLY" o "BIWEEKLY").
-4. Mis deudas/cuotas activas ("customDebts" con "interestRateMv" y "remainingInstallments"), TODAS mis tarjetas de crédito de cualquier banco ("cards" con sus "statements" y "purchases" diferidas; o [] si no tengo tarjetas), bienes opcionales ("assets" con "ownershipPercent"), eventos futuros ("customSpecialExpenses") y reglas de Apple Pay/Siri ("merchantRules").
+3. Mis gastos fijos ("fixedExpenses"): nombre, monto, si está activo, si ya lo pagué ("isPaid"), si lo pago por Débito ("CASH") o Tarjeta de Crédito ("CREDIT"), categoría ("vivienda", "transporte", "servicios", "personal", "otros"), y mis **Cajitas iniciales ("cajitas[]")** con saldo actual, \`fundedThisMonth\`, \`spentThisMonth\`, \`isPaid\`, \`isEssential\`, \`annualYieldEa\`, \`reservedCurrentStatement\` / \`reservedNextStatement\` en reservas de tarjeta y cumplimiento exacto de \`Σ accounts.balance === unassignedBalance + Σ cajitas.balance\`.
+4. Mis deudas/cuotas activas ("customDebts" con "interestRateMv" y "remainingInstallments"), TODAS mis tarjetas de crédito ("cards" con sus "statements" y "purchases" diferidas), bienes ("assets" con "ownershipPercent"), eventos futuros ("customSpecialExpenses"), reglas Apple Pay/Siri ("merchantRules"), historial ("transactions[]") y cierres previos ("monthlySnapshots[]").
 
 Reglas estrictas para el JSON final que me entregarás cuando responda tus preguntas:
 - Todos los montos deben ser números enteros en pesos sin puntos, comas ni signo $ (ejemplo: 3500000).
-- La app migrará automáticamente tus rubros a Cajitas manteniendo el invariante Σ accounts = unassignedBalance + Σ cajitas.
-- Si un arreglo no tiene registros reales del usuario (como "pocketExpenses", "cards", "purchases", "assets" o "customDebts"), déjalo vacío [] sin inventar datos.
+- Incluye explícitamente los arreglos \`cajitas[]\`, \`transactions[]\` y \`monthlySnapshots[]\` verificando que \`Σ accounts.balance === unassignedBalance + Σ cajitas.balance\`.
+- Si un arreglo no tiene registros reales del usuario (como "pocketExpenses", "cards", "transactions", "monthlySnapshots", "assets" o "customDebts"), déjalo vacío [] sin inventar datos.
 - Entrega ÚNICAMENTE un bloque de código JSON válido con esta estructura exacta (sin texto adicional después):
 
-${JSON.stringify(V3_SCHEMA_EXAMPLE_OBJECT, null, 2)}
+${JSON.stringify(V4_SCHEMA_EXAMPLE_OBJECT, null, 2)}
 
 Empieza haciéndome el primer bloque de preguntas.`;
 
@@ -206,7 +283,7 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
 
   if (!isOpen) return null;
 
-  const templateJson = JSON.stringify(V3_SCHEMA_EXAMPLE_OBJECT, null, 2);
+  const templateJson = JSON.stringify(V4_SCHEMA_EXAMPLE_OBJECT, null, 2);
   const validation = pastedJson.trim() ? validateFinancialJson(pastedJson) : null;
 
   const handleCopyPrompt = () => {
@@ -524,7 +601,9 @@ export function JsonGuideModal({ isOpen, onClose }: JsonGuideModalProps) {
 
         <div className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)] pt-1 border-t border-[var(--border-primary)]">
           <ShieldCheck className="w-4 h-4 text-[var(--accent-teal)] shrink-0" />
-          <span>Privacidad total: tus datos se validan y guardan exclusivamente en el almacenamiento local de tu dispositivo.</span>
+          <span>
+            Tus datos se guardan localmente en tu dispositivo y, cuando activas la sincronización en la nube, se respaldan de forma privada en tu instancia de Vercel Blob protegida por token y bloqueo con PIN/Face ID.
+          </span>
         </div>
 
       </div>

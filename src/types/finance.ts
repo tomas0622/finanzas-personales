@@ -194,11 +194,14 @@ export interface Cajita {
   cajitaType: CajitaType;
   balance: number;
   monthlyTarget?: number;
+  fundedThisMonth?: number;
   goalTarget?: number;
   targetDate?: string;
   annualYieldEa?: number;
   overflowToPocket?: boolean;
   linkedCardId?: string;
+  reservedCurrentStatement?: number;
+  reservedNextStatement?: number;
   linkedFixedId?: string;
   isEssential?: boolean;
   goalRole?: 'EMERGENCY_FUND' | 'GENERAL';
@@ -233,6 +236,8 @@ export interface LedgerTransaction {
   coveredToReserveAmount?: number;
   uncoveredAmount?: number;
   uncoveredResolution?: 'UNRESOLVED' | 'COVERED' | 'DEFERRED_NEXT_CUT' | 'CONVERTED_INSTALLMENTS';
+  alreadyPaidAlert?: 'PENDING' | 'IGNORED' | 'CHARGED_POCKET' | 'ADVANCED_NEXT_MONTH';
+  isExtraAdvance?: boolean;
   source: 'MANUAL' | 'APPLE_PAY' | 'SIRI' | 'PDF_IMPORT' | 'SYSTEM';
   isReverted?: boolean;
   revertsTxId?: string;

@@ -150,8 +150,16 @@ export function getCurrentMonthKey(): string {
   }).format(new Date()); // YYYY-MM
 }
 
-export function getMonthKeyFromDate(offsetMonths = 0): string {
-  const now = new Date();
+function getBaseDateFromMonthKey(baseMonthKey?: string): Date {
+  if (baseMonthKey && /^\d{4}-\d{2}$/.test(baseMonthKey)) {
+    const [y, m] = baseMonthKey.split('-').map(Number);
+    return new Date(y, m - 1, 15);
+  }
+  return new Date();
+}
+
+export function getMonthKeyFromDate(offsetMonths = 0, baseMonthKey?: string): string {
+  const now = getBaseDateFromMonthKey(baseMonthKey);
   const target = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 15);
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Bogota',
@@ -197,8 +205,8 @@ export function getSpecialExpenseContribution(
   return 0;
 }
 
-export function getMonthLabelFromDate(offsetMonths = 0): string {
-  const now = new Date();
+export function getMonthLabelFromDate(offsetMonths = 0, baseMonthKey?: string): string {
+  const now = getBaseDateFromMonthKey(baseMonthKey);
   const target = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 15);
   const formatted = new Intl.DateTimeFormat('es-CO', {
     timeZone: 'America/Bogota',
@@ -755,6 +763,15 @@ export function generatePayoffSchedule(
   );
   const resolvedNuMonths =
     totalCardsStart <= 0 ? 0 : Math.max(nuMonthsToZero === -1 ? 36 : nuMonthsToZero, maxPurchaseMonths);
+  const resolvedTargetMonths = targetMonthsToZero === -1 ? 36 : targetMonthsToZero;
+  const resolvedCardsPayoffMonthName =
+    totalCardsStart <= 0
+      ? 'Sin saldo'
+      : getMonthLabelFromDate(resolvedNuMonths, state.activeMonthKey);
+  const resolvedTargetPayoffMonthName =
+    selectedTarget && selectedTarget.initialBalance <= 0
+      ? 'Liquidada'
+      : getMonthLabelFromDate(resolvedTargetMonths, state.activeMonthKey);
 
   return {
     rows,
@@ -765,11 +782,11 @@ export function generatePayoffSchedule(
     targetName: selectedTarget?.name || 'Deudas activas',
     targetInitialBalance: Math.round(selectedTarget?.initialBalance || totalOtherStart),
     targetRateMv: selectedTarget?.rateMv ?? 0,
-    targetMonthsToZero: targetMonthsToZero === -1 ? 36 : targetMonthsToZero,
+    targetMonthsToZero: resolvedTargetMonths,
     targetMinOnlyMonthsToZero: targetMinOnlyMonthsToZero === -1 ? 36 : targetMinOnlyMonthsToZero,
     targetInterestSaved: Math.max(0, Math.round(targetMinInterest - targetAccelInterest)),
-    targetPayoffMonthName,
-    cardsPayoffMonthName,
+    targetPayoffMonthName: resolvedTargetPayoffMonthName || targetPayoffMonthName,
+    cardsPayoffMonthName: resolvedCardsPayoffMonthName || cardsPayoffMonthName,
   };
 }
 

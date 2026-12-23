@@ -4,6 +4,7 @@ import {
   calculateNextMonthRadar,
   getConsolidatedCards,
   getConsolidatedDebts,
+  getMonthKeyFromDate,
   getMonthLabelFromDate,
   getMonthlyEquivalent,
   getRemainingInstallmentsCount,
@@ -93,20 +94,39 @@ export function projectFuture12Months(
   const extraFx = scenario?.extraMonthlyFixedExpense || 0;
   const buffer = state.targetMonthlyBuffer || 0;
 
+  // Track active debt balances across 12 months so debts auto-shut-off when paid in full
+  const simDebtBalances: Record<string, number> = {};
+  const debtAlreadyFreed: Record<string, boolean> = {};
+  for (const d of debts) {
+    simDebtBalances[d.id] = d.remainingBalance || 0;
+    debtAlreadyFreed[d.id] = false;
+  }
+
   const rows: FutureMonthRow[] = [];
 
   for (let offset = 1; offset <= 12; offset++) {
-    const monthLabel = offset === 1 ? radar.nextMonthName : getMonthLabelFromDate(offset);
-    const projectedIncome =
-      (offset === 1 ? radar.totalIncome : baseSalary) + extraInc;
+    const monthKey = getMonthKeyFromDate(offset, state.activeMonthKey);
+    const monthLabel = getMonthLabelFromDate(offset, state.activeMonthKey);
+    // Use base salary + explicitly programmed income entries for that month + Prima only if target month is Dec (never leak hidden savingsDic)
+    const scheduledEntries = (state.incomeEntries || [])
+      .filter((e) => e.date?.startsWith(monthKey))
+      .reduce((s, e) => s + (e.amount || 0), 0);
+    const decemberPrima = monthKey.endsWith('-12') ? state.incomes.primaDic || 0 : 0;
+    const projectedIncome = baseSalary + decemberPrima + scheduledEntries + extraInc;
 
     // Statements or running card installments at offset
     const cardStatementsTotal =
-      offset === 1
+      offset === 1 && state.isDemoSeed
         ? radar.nuPaymentExpected
         : cards.reduce((s, c) => {
             if (c.statements?.[offset]?.minimumPayment !== undefined) {
               return s + c.statements[offset].minimumPayment;
+            }
+            if (offset === 1 && c.statements?.[1]?.minimumPayment !== undefined) {
+              return s + c.statements[1].minimumPayment;
+            }
+            if (offset === 1 && !c.statements?.[1] && (!c.purchases || c.purchases.length === 0)) {
+              return s + (c.minimumPayment || 0);
             }
             const activeInstallmentsSum = (c.purchases || []).reduce((ps, p) => {
               const rem = getRemainingInstallmentsCount(p);
@@ -115,25 +135,42 @@ export function projectFuture12Months(
             return s + activeInstallmentsSum;
           }, 0);
 
-    // Debts still active at offset
+    // Debts still active at offset (supports both explicit remainingInstallments and balance amortization)
     const freedNotes: string[] = [];
     const debtQuotasTotal = debts.reduce((s, d) => {
+      const quota = getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency);
       if (typeof d.remainingInstallments === 'number' && d.remainingInstallments > 0) {
         if (offset === d.remainingInstallments + 1) {
-          freedNotes.push(`${d.name} finalizada (+${formatCopSigned(d.monthlyQuota)}/m)`);
+          freedNotes.push(`${d.name} finalizada (+${formatCopSigned(quota)}/m)`);
         }
         if (offset > d.remainingInstallments) return s;
+        return s + quota;
       }
-      return s + getMonthlyEquivalent(d.monthlyQuota || 0, d.frequency);
+
+      if ((d.remainingBalance || 0) > 0) {
+        const curBal = simDebtBalances[d.id] || 0;
+        if (curBal <= 0) {
+          if (!debtAlreadyFreed[d.id]) {
+            debtAlreadyFreed[d.id] = true;
+            freedNotes.push(`${d.name} finalizada (+${formatCopSigned(quota)}/m)`);
+          }
+          return s;
+        }
+        const rate = (d.interestRateMv || 0) / 100;
+        const intr = curBal * rate;
+        const pay = Math.min(curBal + intr, quota);
+        simDebtBalances[d.id] = Math.max(0, curBal + intr - pay);
+        return s + Math.round(pay);
+      }
+
+      // Shared quota (remainingBalance === 0 & no installment counter) continues monthly
+      return s + quota;
     }, 0);
 
-    const specialEventsTotal =
-      offset === 1
-        ? radar.specialEvents
-        : (state.customSpecialExpenses || []).reduce(
-            (sum, exp) => sum + getSpecialExpenseContribution(exp, offset, state.activeMonthKey),
-            0
-          );
+    const specialEventsTotal = (state.customSpecialExpenses || []).reduce(
+      (sum, exp) => sum + getSpecialExpenseContribution(exp, offset, state.activeMonthKey),
+      0
+    );
 
     const fixedAndSinkingAndPocket = Math.round(fixedSum + sinkingMonthly + buffer + extraFx);
     const totalOut =
@@ -282,11 +319,15 @@ export function computeFinancialHealthV4(state: FinancialState): FinancialHealth
     }
   }
 
-  // Card minimum coverage gaps
+  // Card minimum coverage gaps (evaluated strictly on reservedCurrentStatement)
   for (const card of cards) {
     const minDue = card.statements?.[0]?.minimumPayment ?? card.minimumPayment ?? 0;
     const reserve = cajitas.find((c) => c.cajitaType === 'CREDIT_CARD_RESERVE' && c.linkedCardId === card.id);
-    const reservedBal = Math.max(0, reserve?.balance || 0);
+    const nextRes = Math.max(0, reserve?.reservedNextStatement || 0);
+    const reservedBal =
+      typeof reserve?.reservedCurrentStatement === 'number'
+        ? Math.max(0, reserve.reservedCurrentStatement)
+        : Math.max(0, (reserve?.balance || 0) - nextRes);
     if (minDue > 0 && reservedBal < minDue) {
       const pct = Math.round((reservedBal / minDue) * 100);
       alerts.push({
@@ -350,7 +391,7 @@ export function computeFinancialHealthV4(state: FinancialState): FinancialHealth
   const overallStatus: FinancialHealthReport['overallStatus'] =
     dtiPct > 35 || hasDeficitAlert
       ? 'ALERT'
-      : dtiPct >= 28 || emergencyMonthsCovered < 1
+      : dtiPct >= 25 || emergencyMonthsCovered < 1
       ? 'CAUTION'
       : 'HEALTHY';
 

@@ -23,8 +23,38 @@ const FixedExpenseSchema = z
   })
   .passthrough();
 
+const CajitaSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().trim().min(1, 'Falta el nombre ("name") en una cajita.'),
+    cajitaType: z.enum([
+      'FIXED_MONTHLY',
+      'FIXED_ACCUMULATIVE',
+      'POCKET',
+      'EVENT',
+      'SINKING_FUND',
+      'GOAL',
+      'CREDIT_CARD_RESERVE',
+    ]),
+    balance: z.number().finite(),
+    monthlyTarget: z.number().finite().optional(),
+    fundedThisMonth: z.number().finite().optional(),
+    spentThisMonth: z.number().finite().optional(),
+    isPaid: z.boolean().optional(),
+    isEssential: z.boolean().optional(),
+    annualYieldEa: z.number().finite().optional(),
+    linkedCardId: z.string().optional(),
+    reservedCurrentStatement: z.number().finite().optional(),
+    reservedNextStatement: z.number().finite().optional(),
+    goalRole: z.enum(['EMERGENCY_FUND', 'GENERAL']).optional(),
+    overflowToPocket: z.boolean().optional(),
+    isActive: z.boolean(),
+  })
+  .passthrough();
+
 const FinancialJsonSchema = z
   .object({
+    schemaVersion: z.number().optional(),
     appTitle: z.string().optional(),
     incomes: z
       .object({
@@ -36,6 +66,11 @@ const FinancialJsonSchema = z
       .passthrough(),
     fixedExpenses: z.array(FixedExpenseSchema),
     targetMonthlyBuffer: z.number().finite().min(0).optional(),
+    unassignedBalance: z.number().finite().optional(),
+    accounts: z.array(z.unknown()).optional(),
+    cajitas: z.array(CajitaSchema).optional(),
+    transactions: z.array(z.unknown()).optional(),
+    monthlySnapshots: z.array(z.unknown()).optional(),
     debts: z.object({}).passthrough().optional(),
     nuStatements: z.array(z.unknown()).optional(),
     nuCreditPurchases: z.array(z.unknown()).optional(),

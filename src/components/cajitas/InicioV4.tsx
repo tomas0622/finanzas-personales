@@ -38,7 +38,15 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
   const dailySafe = Math.round(Math.max(0, pocketBalance) / daysLeft);
 
   const reserves = cajitas.filter((c) => c.cajitaType === 'CREDIT_CARD_RESERVE' && c.isActive);
-  const totalReservedForCards = reserves.reduce((s, r) => s + Math.max(0, r.balance), 0);
+  const totalReservedNext = reserves.reduce((s, r) => s + Math.max(0, r.reservedNextStatement || 0), 0);
+  const totalReservedForCards = reserves.reduce((s, r) => {
+    const nextRes = Math.max(0, r.reservedNextStatement || 0);
+    const curRes =
+      typeof r.reservedCurrentStatement === 'number'
+        ? Math.max(0, r.reservedCurrentStatement)
+        : Math.max(0, r.balance - nextRes);
+    return s + curRes;
+  }, 0);
   const totalCardMin = cards.reduce((s, c) => s + (c.statements?.[0]?.minimumPayment ?? c.minimumPayment ?? 0), 0);
   const cardCoveragePct = totalCardMin > 0 ? Math.min(100, Math.round((totalReservedForCards / totalCardMin) * 100)) : 100;
 
@@ -156,6 +164,11 @@ export function InicioV4({ onGoToCajitas, onGoToCards, onGoToMovements, onGoToSi
           <div className="w-full h-2 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
             <div style={{ width: `${cardCoveragePct}%` }} className="h-full bg-[var(--accent-blue)] rounded-full" />
           </div>
+          {totalReservedNext > 0 && (
+            <p className="text-[11px] tabular-nums text-[var(--text-tertiary)]">
+              + {formatCop(totalReservedNext)} reservados para el próximo corte
+            </p>
+          )}
           {cards.length > 0 && totalCardMin > 0 && (
             <div className="flex items-center justify-between pt-1">
               <button

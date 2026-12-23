@@ -30,6 +30,21 @@ export interface ShortcutExpenseResult {
   excessToPocket: number;
 }
 
+function isExplicitDebitOrCashLabel(needle: string): boolean {
+  if (!needle) return true;
+  return (
+    needle.includes('debito') ||
+    needle.includes('débito') ||
+    needle.includes('efectivo') ||
+    needle.includes('cash') ||
+    needle.includes('ahorros') ||
+    needle.includes('corriente') ||
+    needle.includes('nequi') ||
+    needle.includes('daviplata') ||
+    needle.includes('cuenta')
+  );
+}
+
 /**
  * Backward-compatible adapter for /api/gasto (Siri & Apple Pay).
  * Translates legacy payloads into v4 Ledger transactions + Cajitas movements
@@ -56,21 +71,7 @@ export function ingestExpenseFromShortcut(
     };
   }
 
-  // 1. Legacy v3 rule matching for fixedExpenses / pocketExpenses
-  const v3RuleResult = applyExpenseWithMerchantRules({
-    fixedExpenses: state.fixedExpenses || [],
-    pocketExpenses: state.pocketExpenses || [],
-    merchantRules: state.merchantRules || [],
-    description: input.description,
-    amount: input.amount,
-    date: input.date,
-    source: input.source,
-    cardName: input.cardName,
-    isReimbursable: input.isReimbursable,
-    idPrefix: 'pocket-api',
-  });
-
-  // 2. Find destination Cajita (matched fixed Cajita or Pocket Cajita)
+  // 1. Find destination Cajita via merchant rule BEFORE mutating v3 projections
   const matchedRule = matchMerchantRule(input.description, input.amount, state.merchantRules);
   const targetFixedCajita =
     matchedRule?.targetType === 'FIXED' && matchedRule.fixedExpenseId
@@ -80,17 +81,75 @@ export function ingestExpenseFromShortcut(
     (state.cajitas || []).find((c) => c.cajitaType === 'POCKET') || (state.cajitas || [])[0];
   const destCajitaId = targetFixedCajita?.id || pocketCajita?.id || 'caj-pocket';
 
-  // 3. Match credit card by cardName
+  // 2. Match credit card ONLY when cardName isn't blank or an explicit debit/cash account
   const needle = (input.cardName || '').trim().toLowerCase();
-  const matchedCard = needle
-    ? getConsolidatedCards(state).find(
-        (c) =>
-          c.alias.toLowerCase().includes(needle) ||
-          c.bankName.toLowerCase().includes(needle) ||
-          c.bankId.toLowerCase() === needle
-      )
-    : undefined;
+  const matchedCard =
+    needle && !isExplicitDebitOrCashLabel(needle)
+      ? getConsolidatedCards(state).find(
+          (c) =>
+            c.alias.toLowerCase().includes(needle) ||
+            c.bankName.toLowerCase().includes(needle) ||
+            c.bankId.toLowerCase() === needle
+        )
+      : undefined;
 
+  // 3. Guardrail: if target fixed Cajita is ALREADY paid 100% this month, log pending alert in Historial
+  if (
+    targetFixedCajita &&
+    (targetFixedCajita.cajitaType === 'FIXED_MONTHLY' ||
+      targetFixedCajita.cajitaType === 'FIXED_ACCUMULATIVE') &&
+    targetFixedCajita.isPaid === true
+  ) {
+    const dayOfMonth = Number((input.date || '').split('-')[2] || new Date().getDate());
+    const statementTarget: 'CURRENT' | 'NEXT' | undefined = matchedCard
+      ? dayOfMonth <= matchedCard.cutDay
+        ? 'CURRENT'
+        : 'NEXT'
+      : undefined;
+
+    const pendingTx = {
+      id: `tx-alert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: (matchedCard ? 'EXPENSE_CREDIT_1X' : 'EXPENSE_CASH') as
+        | 'EXPENSE_CREDIT_1X'
+        | 'EXPENSE_CASH',
+      amount: Math.round(input.amount),
+      description: input.description,
+      date: input.date,
+      fromCajitaId: targetFixedCajita.id,
+      cardId: matchedCard?.id,
+      statementTarget,
+      alreadyPaidAlert: 'PENDING' as const,
+      source: (input.source === 'APPLE_PAY' ? 'APPLE_PAY' : 'MANUAL') as 'APPLE_PAY' | 'MANUAL',
+    };
+
+    return {
+      state: {
+        ...state,
+        transactions: [pendingTx, ...(state.transactions || [])],
+      },
+      ignored: false,
+      classifiedAs: 'FIXED',
+      matchedFixedName: targetFixedCajita.name,
+      routedCardAlias: matchedCard?.alias || null,
+      excessToPocket: 0,
+    };
+  }
+
+  // 4. Legacy v3 rule projection + v4 Cajita execution
+  const v3RuleResult = applyExpenseWithMerchantRules({
+    fixedExpenses: state.fixedExpenses || [],
+    pocketExpenses: state.pocketExpenses || [],
+    merchantRules: state.merchantRules || [],
+    description: input.description,
+    amount: input.amount,
+    date: input.date,
+    source: input.source,
+    cardName: matchedCard ? input.cardName : undefined,
+    isReimbursable: input.isReimbursable,
+    idPrefix: 'pocket-api',
+  });
+
+  // Never count active-fixed credit/cash charge inside Bolsillo Libre unless overflow
   let nextState: FinancialState = {
     ...state,
     fixedExpenses: v3RuleResult.fixedExpenses,

@@ -247,39 +247,39 @@ function DashboardContent() {
               className="flex flex-col"
             >
               <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-5">
-                <div className="inline-flex flex-wrap p-1 rounded-2xl sm:rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] gap-1">
+                <div className="inline-flex items-center p-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] gap-1 max-w-full overflow-x-auto">
                   <button
                     type="button"
                     onClick={() => setTarjetaSubView('CARDS')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                       tarjetaSubView === 'CARDS'
                         ? 'bg-[var(--accent-blue)] text-white'
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
-                    Mis Tarjetas y Cuotas
+                    Tarjetas
                   </button>
                   <button
                     type="button"
                     onClick={() => setTarjetaSubView('FUTURO_12M')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                       tarjetaSubView === 'FUTURO_12M'
                         ? 'bg-[var(--accent-blue)] text-white'
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
-                    Futuro (12m)
+                    Futuro 12m
                   </button>
                   <button
                     type="button"
                     onClick={() => setTarjetaSubView('DEBTS_SIM')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                       tarjetaSubView === 'DEBTS_SIM'
                         ? 'bg-[var(--accent-blue)] text-white'
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
-                    Deudas y Simulador
+                    Deudas
                   </button>
                 </div>
               </div>

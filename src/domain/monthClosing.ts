@@ -129,13 +129,29 @@ export function closeMonthV4(
     extraPaymentThisMonth: 0,
   }));
 
-  // Archive completed EVENT cajitas & reset monthly spent counters
+  // Archive completed EVENT cajitas & reset monthly spent/funded counters
   const nextCajitas = (state.cajitas || []).map((c) => {
     if (c.cajitaType === 'EVENT' && c.balance <= 0) {
-      return { ...c, isActive: false, spentThisMonth: 0 };
+      return { ...c, isActive: false, spentThisMonth: 0, fundedThisMonth: 0 };
     }
     if (c.cajitaType === 'FIXED_MONTHLY' || c.cajitaType === 'FIXED_ACCUMULATIVE' || c.cajitaType === 'POCKET') {
-      return { ...c, spentThisMonth: 0, isPaid: false };
+      return { ...c, spentThisMonth: 0, fundedThisMonth: 0, isPaid: false };
+    }
+    if (c.cajitaType === 'SINKING_FUND') {
+      return { ...c, fundedThisMonth: 0 };
+    }
+    if (c.cajitaType === 'CREDIT_CARD_RESERVE') {
+      const nextReserve = Math.max(0, c.reservedNextStatement || 0);
+      const curReserve =
+        typeof c.reservedCurrentStatement === 'number'
+          ? c.reservedCurrentStatement
+          : Math.max(0, c.balance - nextReserve);
+      return {
+        ...c,
+        fundedThisMonth: 0,
+        reservedCurrentStatement: curReserve + nextReserve,
+        reservedNextStatement: 0,
+      };
     }
     return c;
   });

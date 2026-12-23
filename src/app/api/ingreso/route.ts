@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { verifySyncAuth, readCloudState, writeCloudState } from '@/lib/cloudStore';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { ingestIncomeFromShortcut } from '@/domain/shortcutAdapter';
+import { parseFlexibleAmount } from '@/lib/parseFlexibleAmount';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,13 +18,6 @@ const IncomingIncomeSchema = z
     status: z.enum(['RECEIVED', 'PENDING']).optional(),
   })
   .passthrough();
-
-function parseFlexibleAmount(raw: number | string | undefined): number {
-  if (typeof raw === 'number') return raw;
-  if (typeof raw !== 'string') return NaN;
-  const cleaned = raw.replace(/[^0-9.,-]/g, '').replace(/\./g, '').replace(',', '.');
-  return parseFloat(cleaned);
-}
 
 export async function POST(req: Request) {
   if (!verifySyncAuth(req)) {

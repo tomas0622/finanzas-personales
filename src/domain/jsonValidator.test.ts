@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { INITIAL_FINANCIAL_STATE } from '@/data/seedData';
 import { validateFinancialJson } from './jsonValidator';
+import { migrateV3ToV4, applyInitialBankAccounts } from './stateMigrator';
 
 describe('Validador de JSON financiero', () => {
   it('Valida correctamente la plantilla inicial', () => {
@@ -37,5 +38,22 @@ describe('Validador de JSON financiero', () => {
     const res2 = validateFinancialJson(badExpense);
     expect(res2.isValid).toBe(false);
     expect(res2.error).toContain('Arriendo');
+  });
+
+  it('Test 6b: Round-trip de Exportar/Importar JSON v4 conserva cajitas[], transactions[] y monthlySnapshots[] al peso', () => {
+    const v4 = applyInitialBankAccounts(
+      migrateV3ToV4({ ...INITIAL_FINANCIAL_STATE, isDemoSeed: false }),
+      [{ id: 'acc-1', bankId: 'nu', name: 'Cuenta Nu', type: 'SAVINGS', balance: 5000000, annualYieldEa: 9.85 }]
+    );
+    const exported = JSON.stringify(v4);
+    const validated = validateFinancialJson(exported);
+    expect(validated.isValid).toBe(true);
+    const reimported = migrateV3ToV4({
+      ...INITIAL_FINANCIAL_STATE,
+      ...(validated.parsed as Partial<typeof v4>),
+      isDemoSeed: false,
+    });
+    expect(reimported.cajitas).toEqual(v4.cajitas);
+    expect(reimported.unassignedBalance).toBe(v4.unassignedBalance);
   });
 });

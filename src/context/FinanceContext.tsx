@@ -36,6 +36,7 @@ import {
   recordExpenseCashV4,
   recordExpenseCredit1xV4,
   recordIncomeV4,
+  resolveAlreadyPaidAlertV4,
 } from '@/domain/cajitasEngine';
 import { applyInitialBankAccounts, migrateV3ToV4 } from '@/domain/stateMigrator';
 import { closeMonthV4, CloseMonthOptions } from '@/domain/monthClosing';
@@ -112,6 +113,7 @@ interface FinanceContextType {
   applyMonthFundingPlan: (allocations: { cajitaId: string; amount: number }[]) => void;
   coverUncoveredTx: (txId: string, fromBucketId: string) => void;
   deferUncoveredTx: (txId: string) => void;
+  resolveAlreadyPaidAlert: (txId: string, resolution: 'IGNORE' | 'CHARGE_POCKET' | 'ADVANCE_NEXT_MONTH') => void;
   convertCredit1xToInstallments: (txId: string, installments: number, rateMv: number) => void;
   payCreditCardFromReserve: (cardId: string, accountId: string | undefined, amount: number) => void;
   closeMonth: (options: CloseMonthOptions) => void;
@@ -190,6 +192,8 @@ function normalizeState(
         cards: raw.cards,
         activeCardId: raw.activeCardId,
         schemaVersion: raw.schemaVersion,
+        needsAccountsOnboarding: raw.needsAccountsOnboarding,
+        ignoredKeywords: raw.ignoredKeywords,
         accounts: raw.accounts,
         unassignedBalance: raw.unassignedBalance,
         cajitas: raw.cajitas,
@@ -226,7 +230,9 @@ function normalizeState(
       merged.incomes.primaDic === 0 &&
       merged.fixedExpenses.length === 0 &&
       merged.nuStatements.length === 0 &&
-      cards.length === 0);
+      cards.length === 0 &&
+      (!merged.cajitas || merged.cajitas.length === 0) &&
+      (!merged.accounts || merged.accounts.length === 0));
   return migrateV3ToV4({
     ...merged,
     isBlankStart: isEffectivelyBlank,
@@ -1153,6 +1159,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               amount: item.amount,
               description: 'Fondeo mensual automático',
               date: today,
+              countAsFunding: true,
             });
           }
         }
@@ -1175,6 +1182,20 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     (txId: string) => {
       setState((prev) => deferUncoveredCreditTxV4(prev, txId));
       showToast('Dejado para el próximo corte', 'info');
+    },
+    [showToast]
+  );
+
+  const resolveAlreadyPaidAlert = useCallback(
+    (txId: string, resolution: 'IGNORE' | 'CHARGE_POCKET' | 'ADVANCE_NEXT_MONTH') => {
+      setState((prev) => resolveAlreadyPaidAlertV4(prev, txId, resolution));
+      const msg =
+        resolution === 'IGNORE'
+          ? 'Cobro marcado como ignorado'
+          : resolution === 'CHARGE_POCKET'
+          ? 'Cobro cargado a tu Bolsillo Libre'
+          : 'Registrado como adelanto del próximo mes';
+      showToast(msg, 'info');
     },
     [showToast]
   );
@@ -1302,6 +1323,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         applyMonthFundingPlan,
         coverUncoveredTx,
         deferUncoveredTx,
+        resolveAlreadyPaidAlert,
         convertCredit1xToInstallments,
         payCreditCardFromReserve,
         closeMonth,

@@ -4,7 +4,6 @@ import {
   calculateCurrentMonth,
   calculateNextMonthRadar,
   generatePayoffSchedule,
-  generateGeminiExportMarkdown,
   generateIPhoneNotesFormat,
   calculateInstallmentPayment,
   simulateCustomExpense,
@@ -13,6 +12,8 @@ import {
   getRemainingInstallmentsCount,
   formatCop,
 } from './financialEngine';
+import { generateGeminiExportMarkdown } from './aiReportExport';
+import { projectFuture12Months } from './healthAndSimulators';
 
 describe('Auditor y Motor Financiero', () => {
   it('Calcula el mes actual con el gasto diferido a 3 cuotas y valida estado positivo', () => {
@@ -311,5 +312,63 @@ describe('Auditor y Motor Financiero', () => {
     const sched = generatePayoffSchedule(debtState);
     // Pagando solo $224k/mes con 1.75% MV sobre $2.221.000 toma ~11 meses, jamás 5
     expect(sched.minPayMonthsToZero).toBeGreaterThanOrEqual(10);
+  });
+
+  it('Alinea GeminiExportModal con Futuro (12m), sin doble conteo de deudas y con fecha exacta de horizonte en tarjetas', () => {
+    const stateAligned = {
+      ...INITIAL_FINANCIAL_STATE,
+      schemaVersion: 4 as const,
+      isDemoSeed: false,
+      activeMonthKey: '2026-12',
+      currentMonthLabel: 'Diciembre de 2026',
+      targetMonthlyBuffer: 800000,
+      incomes: { salary: 3956000, savingsNov: 0, primaDic: 0, extras: 0, savingsDic: 200000 },
+      fixedExpenses: [
+        { id: 'f-cash', name: 'Casa', amount: 800000, isActive: true, isPaid: false, paymentMethod: 'CASH' as const, category: 'vivienda' as const },
+        { id: 'f-cred', name: 'Fijos Nu', amount: 547218, isActive: true, isPaid: false, paymentMethod: 'CREDIT' as const, category: 'servicios' as const },
+      ],
+      customDebts: [
+        { id: 'd-cel', name: 'Celular', monthlyQuota: 224000, remainingBalance: 2221000, interestRateMv: 1.75, extraPaymentThisMonth: 200000, isActive: true },
+        { id: 'd-uni', name: 'Universidad', monthlyQuota: 200000, remainingBalance: 800000, remainingInstallments: 4, extraPaymentThisMonth: 0, isActive: true },
+        { id: 'd-moto', name: 'Moto', monthlyQuota: 316732, remainingBalance: 0, extraPaymentThisMonth: 0, isActive: true },
+      ],
+      cards: [
+        {
+          id: 'c-nu',
+          bankId: 'nu' as const,
+          bankName: 'Nu',
+          alias: 'Nu',
+          last4: '4092',
+          cutDay: 15,
+          payDay: 4,
+          minimumPayment: 2545321,
+          totalDebt: 5197000,
+          purchases: [
+            { id: 'p-1', merchant: 'Vue', monthlyAmount: 50000, totalInstallments: 24, currentInstallment: 1, interestRateMv: 2.1, remainingBalance: 1150000 },
+          ],
+          statements: [
+            { monthName: 'Actual', cutDate: '15 Dic', payDate: '4 Ene', minimumPayment: 2545321 },
+            { monthName: 'Siguiente', cutDate: '15 Ene', payDate: '4 Feb', minimumPayment: 1301798 },
+          ],
+        },
+      ],
+      pocketExpenses: [],
+      customSpecialExpenses: [],
+      nuStatements: [],
+    };
+
+    const md = generateGeminiExportMarkdown(stateAligned);
+    const futureNext = projectFuture12Months(stateAligned)[0];
+
+    // Cuotas obligatorias = 224.000 + 200.000 + 316.732 = $740.732 (nunca $940.732)
+    expect(md).toContain('$740.732');
+    expect(md).not.toContain('$940.732');
+    // Horizonte tarjetas: 23 meses desde Diciembre 2026 => Noviembre de 2028
+    expect(md).toContain('Tarjetas en 23 meses (Noviembre de 2028)');
+    // Radar Próximo Mes usa exactamente el salario neto ($3.956.000, sin sumar savingsDic $200k) e idéntico saldo a Futuro 12m
+    expect(futureNext.projectedIncome).toBe(3956000);
+    expect(md).toContain(formatCop(futureNext.projectedIncome));
+    expect(md).toContain(formatCop(futureNext.fixedAndSinkingAndPocket));
+    expect(md).toContain(formatCop(Math.abs(futureNext.netBalance)));
   });
 });

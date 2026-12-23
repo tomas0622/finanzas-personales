@@ -573,9 +573,17 @@ export function SimuladorGastos() {
 
                 <p className="text-xs text-[var(--text-primary)] leading-relaxed mt-1 tabular-nums">
                   {simulation.verdict === 'VIABLE'
-                    ? `Incluso en tu mes más ajustado (${simulation.tightestMonthLabel}) te quedan +${formatCop(simulation.tightestMonthDelta)} sobre tu bolsillo meta. O ahorrándolo de contado lo compras en ${simulation.monthsToSaveCash} meses sin intereses.`
-                    : `En ${simulation.tightestMonthLabel} quedarías en ${formatCop(simulation.tightestMonthDelta)} tras cubrir fijos y bolsillo. Puedes diferir a más cuotas o convertirlo en Cajita de Meta (${simulation.monthsToSaveCash} meses sin intereses).`}
+                    ? `Incluso en tu mes más ajustado (${simulation.tightestMonthLabel}) te quedan +${formatCop(simulation.tightestMonthDelta)} sobre tu bolsillo meta. O ahorrándolo de contado lo compras en ${simulation.monthsToSaveCash} ${simulation.monthsToSaveCash === 1 ? 'mes' : 'meses'} sin intereses.`
+                    : `En ${simulation.tightestMonthLabel} quedarías en ${formatCop(simulation.tightestMonthDelta)} tras cubrir fijos y bolsillo. Puedes diferir a más cuotas o convertirlo en Cajita de Meta (${simulation.monthsToSaveCash} ${simulation.monthsToSaveCash === 1 ? 'mes' : 'meses'} sin intereses).`}
                 </p>
+
+                <button
+                  type="button"
+                  onClick={handleConvertToGoalCajita}
+                  className="mt-2.5 w-full sm:w-auto px-3.5 py-1.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)] text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--border-active)] transition-all"
+                >
+                  Crear Cajita de Meta
+                </button>
               </div>
 
               {/* Comparador de Opciones Lado a Lado (1, 3, 6, 12 Cuotas) */}
@@ -675,7 +683,8 @@ export function SimuladorGastos() {
                       <div>
                         <span className="text-xs font-semibold text-[var(--text-primary)] block">{exp.name}</span>
                         <span className="text-[10px] font-mono text-[var(--text-secondary)]">
-                          {formatCop(exp.monthlyPayment)}/m • {exp.installments} cuotas ({exp.startMonth})
+                          {formatCop(exp.monthlyPayment)}/m • {exp.installments} {exp.installments === 1 ? 'cuota' : 'cuotas'} ·{' '}
+                          {exp.startMonth === 'CURRENT' ? 'Este mes' : exp.startMonth}
                         </span>
                       </div>
                       <button
