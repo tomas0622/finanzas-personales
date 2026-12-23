@@ -95,6 +95,7 @@ export interface SpecialExpenseDynamic {
   startMonth: string; // 'NOV_2026' | 'DIC_2026' | 'ENE_2027' | 'FEB_2027'
   totalWithInterest: number;
   remainingInstallments: number;
+  cardId?: string;
   createdAt: string;
 }
 

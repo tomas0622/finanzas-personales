@@ -6,6 +6,7 @@ import {
   calculateCurrentMonth,
   calculateInstallmentPayment,
   formatCop,
+  getConsolidatedCards,
   getConsolidatedDebts,
   getMonthKeyFromDate,
   getMonthLabelFromDate,
@@ -26,6 +27,7 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
   const { state, addPocketExpense, addIncomeEntry, addCustomSpecialExpense, applySavingsToDebt } = useFinance();
   const current = calculateCurrentMonth(state);
   const debts = getConsolidatedDebts(state).filter((d) => d.isActive);
+  const cards = getConsolidatedCards(state);
   const availableSurplus = Math.max(0, current.marginVsBuffer) + (state.incomes.savingsDic || 0);
 
   const [tab, setTab] = useState<QuickTab>('EXPENSE');
@@ -43,6 +45,8 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
   // Evento / Gasto programado por mes
   const [eventMonthKey, setEventMonthKey] = useState<string>(() => getMonthKeyFromDate(0));
   const [eventInstallments, setEventInstallments] = useState<string>('1');
+  const [eventCardId, setEventCardId] = useState<string>('CASH');
+  const [eventRateMv, setEventRateMv] = useState<string>('0');
 
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
@@ -91,18 +95,20 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
   const handleSubmitEvent = (e: React.FormEvent) => {
     e.preventDefault();
     const val = Math.round(parseFloat(amountStr) || 0);
-    const inst = Math.max(1, Math.min(24, parseInt(eventInstallments, 10) || 1));
+    const inst = Math.max(1, Math.min(36, parseInt(eventInstallments, 10) || 1));
+    const rate = inst > 1 ? Math.max(0, parseFloat(eventRateMv) || 0) : 0;
     if (!desc.trim() || val <= 0) return;
-    const sim = calculateInstallmentPayment(val, inst, 0);
+    const sim = calculateInstallmentPayment(val, inst, rate);
     addCustomSpecialExpense({
       name: desc.trim(),
       totalAmount: val,
       installments: inst,
       monthlyPayment: sim.monthlyPayment,
-      interestRateMv: 0,
+      interestRateMv: rate,
       startMonth: eventMonthKey,
-      totalWithInterest: val,
+      totalWithInterest: sim.totalWithInterest,
       remainingInstallments: inst,
+      cardId: eventCardId !== 'CASH' ? eventCardId : undefined,
     });
     finishWithToast('¡Evento programado!');
   };
@@ -291,74 +297,140 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
           </form>
         )}
 
-        {tab === 'EVENT' && (
-          <form onSubmit={handleSubmitEvent} className="space-y-3">
-            <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-              Programa un gasto futuro (ej. Paseo familiar, SOAT, regalo) en el mes exacto en que se efectuará.
-            </p>
-            <input
-              type="text"
-              value={desc}
-              onChange={(e) => setDesc(e.target.value)}
-              placeholder="Nombre del evento (ej. Paseo familiar)"
-              className="w-full min-h-[44px] px-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base text-[var(--text-primary)]"
-            />
-            <input
-              type="number"
-              inputMode="numeric"
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              placeholder="Monto total COP"
-              className="w-full min-h-[44px] px-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base font-mono text-[var(--text-primary)]"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={eventMonthKey}
-                onChange={(e) => setEventMonthKey(e.target.value)}
-                className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
-              >
-                {[0, 1, 2, 3, 4, 5].map((offset) => {
-                  const key = getMonthKeyFromDate(offset);
-                  const label = getMonthLabelFromDate(offset);
-                  const tag = offset === 0 ? ' (Hoy)' : offset === 1 ? ' (Próx.)' : ` (+${offset}m)`;
-                  return (
-                    <option key={key} value={key}>
-                      {label}{tag}
+        {tab === 'EVENT' && (() => {
+          const val = Math.round(parseFloat(amountStr) || 0);
+          const inst = Math.max(1, Math.min(36, parseInt(eventInstallments, 10) || 1));
+          const rate = inst > 1 ? Math.max(0, parseFloat(eventRateMv) || 0) : 0;
+          const preview = val > 0 ? calculateInstallmentPayment(val, inst, rate) : null;
+
+          return (
+            <form onSubmit={handleSubmitEvent} className="space-y-3">
+              <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                Programa un gasto futuro (ej. Paseo familiar, SOAT, regalo) en el mes exacto en que se efectuará.
+              </p>
+              <input
+                type="text"
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+                placeholder="Nombre del evento (ej. Paseo familiar)"
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base text-[var(--text-primary)]"
+              />
+              <input
+                type="number"
+                inputMode="numeric"
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+                placeholder="Monto total COP"
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-base font-mono text-[var(--text-primary)]"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={eventMonthKey}
+                  onChange={(e) => setEventMonthKey(e.target.value)}
+                  className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
+                >
+                  {[0, 1, 2, 3, 4, 5].map((offset) => {
+                    const key = getMonthKeyFromDate(offset);
+                    const label = getMonthLabelFromDate(offset);
+                    const tag = offset === 0 ? ' (Hoy)' : offset === 1 ? ' (Próx.)' : ` (+${offset}m)`;
+                    return (
+                      <option key={key} value={key}>
+                        {label}{tag}
+                      </option>
+                    );
+                  })}
+                </select>
+                <select
+                  value={eventInstallments}
+                  onChange={(e) => {
+                    setEventInstallments(e.target.value);
+                    if (e.target.value !== '1' && eventCardId !== 'CASH' && eventRateMv === '0') {
+                      setEventRateMv('2.1');
+                    }
+                  }}
+                  className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
+                >
+                  <option value="1">1 pago (Contado)</option>
+                  <option value="2">2 cuotas</option>
+                  <option value="3">3 cuotas</option>
+                  <option value="6">6 cuotas</option>
+                  <option value="12">12 cuotas</option>
+                  <option value="18">18 cuotas</option>
+                  <option value="24">24 cuotas</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={eventCardId}
+                  onChange={(e) => {
+                    const nextCard = e.target.value;
+                    setEventCardId(nextCard);
+                    if (nextCard !== 'CASH' && eventInstallments !== '1' && eventRateMv === '0') {
+                      setEventRateMv('2.1');
+                    }
+                  }}
+                  className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
+                >
+                  <option value="CASH">Efectivo / Débito</option>
+                  {cards.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Tarjeta {c.alias || c.bankName}
                     </option>
-                  );
-                })}
-              </select>
-              <select
-                value={eventInstallments}
-                onChange={(e) => setEventInstallments(e.target.value)}
-                className="min-h-[42px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)]"
-              >
-                <option value="1">1 pago (Contado)</option>
-                <option value="2">2 cuotas</option>
-                <option value="3">3 cuotas</option>
-                <option value="6">6 cuotas</option>
-                <option value="12">12 cuotas</option>
-              </select>
-            </div>
-            <button
-              type="submit"
-              disabled={!desc.trim() || !amountStr || Number(amountStr) <= 0}
-              className="w-full min-h-[48px] rounded-2xl bg-[var(--accent-amber)] text-black font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-40"
-            >
-              {savedToast ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>{savedToast}</span>
-                </>
-              ) : (
-                <>
-                  <span>Programar evento</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
+                  ))}
+                  {cards.length === 0 && <option value="GENERIC_CARD">Tarjeta de Crédito</option>}
+                </select>
+
+                {inst > 1 ? (
+                  <div className="flex items-center gap-1.5 px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)]">
+                    <span className="text-[11px] text-[var(--text-secondary)] whitespace-nowrap">Tasa % M.V.:</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={0}
+                      value={eventRateMv}
+                      onChange={(e) => setEventRateMv(e.target.value)}
+                      className="w-full min-h-[40px] bg-transparent font-mono text-xs text-right text-[var(--text-primary)] focus:outline-none"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[11px] font-mono text-[var(--text-tertiary)]">
+                    Sin intereses (1 pago)
+                  </div>
+                )}
+              </div>
+
+              {preview && inst > 1 && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] flex items-center justify-between text-[11px] font-mono">
+                  <span className="text-[var(--text-secondary)]">
+                    {inst} cuotas ({rate}% M.V.):
+                  </span>
+                  <span className="font-bold text-[var(--text-primary)]">
+                    {formatCop(preview.monthlyPayment)}/mes · Total {formatCop(preview.totalWithInterest)}
+                  </span>
+                </div>
               )}
-            </button>
-          </form>
-        )}
+
+              <button
+                type="submit"
+                disabled={!desc.trim() || !amountStr || Number(amountStr) <= 0}
+                className="w-full min-h-[48px] rounded-2xl bg-[var(--accent-amber)] text-black font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-40"
+              >
+                {savedToast ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>{savedToast}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Programar evento</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
+          );
+        })()}
 
         {tab === 'DEBT_PAY' && (
           <form onSubmit={handleSubmitDebtPay} className="space-y-3">
