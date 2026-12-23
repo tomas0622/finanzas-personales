@@ -41,6 +41,7 @@ export function FinanceEditorSheet({
   const [newDebtQuota, setNewDebtQuota] = useState('');
   const [newDebtBalance, setNewDebtBalance] = useState('');
   const [newDebtExtra, setNewDebtExtra] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const debtsList = getConsolidatedDebts(state);
 
@@ -233,15 +234,48 @@ export function FinanceEditorSheet({
                 debtsList.map((debt) => (
                   <div
                     key={debt.id}
-                    className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2.5"
+                    className="p-3.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] space-y-2.5 overflow-hidden"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
                       <input
                         type="text"
                         value={debt.name}
                         onChange={(e) => updateCustomDebt(debt.id, { name: e.target.value })}
-                        className="font-semibold text-sm bg-transparent border-b border-transparent focus:border-[var(--accent-blue)] text-[var(--text-primary)] outline-none flex-1"
+                        className="font-semibold text-sm bg-transparent border-b border-transparent focus:border-[var(--accent-blue)] text-[var(--text-primary)] outline-none flex-1 min-w-0"
                       />
+                      {confirmDeleteId === debt.id ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteCustomDebt(debt.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--accent-rose)] text-white"
+                          >
+                            ¿Borrar?
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1 rounded-full text-[11px] text-[var(--text-secondary)] bg-[var(--surface-raised)] border border-[var(--border-primary)]"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Eliminar ${debt.name}`}
+                          onClick={() => setConfirmDeleteId(debt.id)}
+                          className="min-w-[34px] min-h-[34px] rounded-full flex items-center justify-center shrink-0 text-[var(--text-tertiary)] hover:text-[var(--accent-rose)] hover:bg-[var(--surface-raised)] transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() =>
@@ -263,14 +297,6 @@ export function FinanceEditorSheet({
                         }`}
                       >
                         {debt.isActive ? 'Activa' : 'Pausada'}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Eliminar ${debt.name}`}
-                        onClick={() => deleteCustomDebt(debt.id)}
-                        className="p-1.5 rounded-full text-[var(--text-tertiary)] hover:text-[var(--accent-rose)]"
-                      >
-                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
 
