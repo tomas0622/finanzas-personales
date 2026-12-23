@@ -140,6 +140,18 @@ export interface DebtData {
   cellExtraPaymentNov: number; // $800.000
 }
 
+export type DebtPaymentSource = 'SURPLUS' | 'SAVINGS' | 'POCKET';
+
+export interface DebtPaymentRecord {
+  id: string;
+  debtId: string;
+  debtName: string;
+  amount: number;
+  source: DebtPaymentSource;
+  date: string;
+  pocketExpenseId?: string;
+}
+
 export interface CustomDebtItem {
   id: string;
   name: string;
@@ -171,6 +183,7 @@ export interface FinancialState {
   loadedStatements: LoadedStatement[]; // Historial de extractos cargados
   debts: DebtData;
   customDebts?: CustomDebtItem[];
+  debtPayments?: DebtPaymentRecord[];
   nuStatements: NuStatement[];
   nuCreditPurchases: CreditPurchase[];
   cards?: CreditCardAccount[];

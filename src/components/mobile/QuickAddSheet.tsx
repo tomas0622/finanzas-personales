@@ -11,7 +11,7 @@ import {
   getMonthKeyFromDate,
   getMonthLabelFromDate,
 } from '@/domain/financialEngine';
-import { IncomeCategory } from '@/types/finance';
+import { IncomeCategory, DebtPaymentSource } from '@/types/finance';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { Check, Coffee, Calculator, TrendingUp, ArrowRight } from 'lucide-react';
 
@@ -28,7 +28,9 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
   const current = calculateCurrentMonth(state);
   const debts = getConsolidatedDebts(state).filter((d) => d.isActive);
   const cards = getConsolidatedCards(state);
-  const availableSurplus = Math.max(0, current.marginVsBuffer) + (state.incomes.savingsDic || 0);
+  const availableSurplus = Math.max(0, current.marginVsBuffer);
+  const availableSavings = Math.max(0, state.incomes.savingsDic || 0);
+  const availablePocket = Math.max(0, current.pocketAvailable);
 
   const [tab, setTab] = useState<QuickTab>('EXPENSE');
   const [desc, setDesc] = useState('');
@@ -41,6 +43,9 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
 
   // Abono a deuda
   const [selectedDebtId, setSelectedDebtId] = useState<string>(debts[0]?.id || '');
+  const [debtPaySource, setDebtPaySource] = useState<DebtPaymentSource>(
+    availableSurplus > 0 ? 'SURPLUS' : availableSavings > 0 ? 'SAVINGS' : 'POCKET'
+  );
 
   // Evento / Gasto programado por mes
   const [eventMonthKey, setEventMonthKey] = useState<string>(() => getMonthKeyFromDate(0));
@@ -86,9 +91,9 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
   const handleSubmitDebtPay = (e: React.FormEvent) => {
     e.preventDefault();
     const targetId = selectedDebtId || debts[0]?.id;
-    const val = Math.min(availableSurplus, Math.round(parseFloat(amountStr) || 0));
+    const val = Math.round(parseFloat(amountStr) || 0);
     if (!targetId || val <= 0) return;
-    applySavingsToDebt(targetId, val);
+    applySavingsToDebt(targetId, val, debtPaySource);
     finishWithToast('¡Abono aplicado a deuda!');
   };
 
@@ -432,59 +437,95 @@ export function QuickAddSheet({ isOpen, onClose, onGoToSimulator }: QuickAddShee
           );
         })()}
 
-        {tab === 'DEBT_PAY' && (
-          <form onSubmit={handleSubmitDebtPay} className="space-y-3">
-            {debts.length === 0 ? (
-              <p className="text-xs text-[var(--text-secondary)] p-3 rounded-xl bg-[var(--surface-sunken)]">
-                No tienes deudas activas registradas para abonar.
-              </p>
-            ) : availableSurplus <= 0 ? (
-              <p className="text-xs text-[var(--text-secondary)] p-3 rounded-xl bg-[var(--surface-sunken)]">
-                No tienes excedente libre disponible este mes para abonar extra.
-              </p>
-            ) : (
-              <>
-                <select
-                  value={selectedDebtId || debts[0]?.id}
-                  onChange={(e) => setSelectedDebtId(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
-                >
-                  {debts.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} (Saldo: {formatCop(d.remainingBalance)})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  max={availableSurplus}
-                  value={amountStr}
-                  onChange={(e) => setAmountStr(e.target.value)}
-                  placeholder={`Máximo ${formatCop(availableSurplus)}`}
-                  className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono tabular-nums text-base sm:text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={!amountStr || parseFloat(amountStr) <= 0}
-                  className="w-full min-h-[48px] rounded-full bg-[var(--accent-blue)] text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 shadow-sm"
-                >
-                  {savedToast ? (
-                    <>
-                      <Check className="w-4 h-4" />
-                      <span>{savedToast}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Abonar a deuda</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </>
-            )}
-          </form>
-        )}
+        {tab === 'DEBT_PAY' && (() => {
+          const maxForSource =
+            debtPaySource === 'SURPLUS'
+              ? availableSurplus
+              : debtPaySource === 'SAVINGS'
+              ? availableSavings
+              : availablePocket;
+
+          return (
+            <form onSubmit={handleSubmitDebtPay} className="space-y-3">
+              {debts.length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)] p-3 rounded-xl bg-[var(--surface-sunken)]">
+                  No tienes deudas activas registradas para abonar.
+                </p>
+              ) : (
+                <>
+                  <select
+                    value={selectedDebtId || debts[0]?.id}
+                    onChange={(e) => setSelectedDebtId(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs"
+                  >
+                    {debts.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} (Saldo: {formatCop(d.remainingBalance)})
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-semibold text-[var(--text-primary)] block">
+                      ¿De dónde sale el dinero?
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'SURPLUS' as const, label: 'Excedente', avail: availableSurplus },
+                          { id: 'SAVINGS' as const, label: 'Ahorro', avail: availableSavings },
+                          { id: 'POCKET' as const, label: 'Bolsillo', avail: availablePocket },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setDebtPaySource(opt.id)}
+                          className={`p-2 rounded-xl border text-left transition-all ${
+                            debtPaySource === opt.id
+                              ? 'bg-[var(--accent-blue-soft)] border-[var(--accent-blue)] text-[var(--text-primary)]'
+                              : 'bg-[var(--surface-sunken)] border-[var(--border-primary)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          <span className="text-[11px] font-semibold block">{opt.label}</span>
+                          <span className="text-[10px] font-mono text-[var(--accent-teal)] block">
+                            {formatCop(opt.avail)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={amountStr}
+                    onChange={(e) => setAmountStr(e.target.value)}
+                    placeholder={`Monto (disp. ${formatCop(maxForSource)})`}
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-primary)] font-mono tabular-nums text-base sm:text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!amountStr || parseFloat(amountStr) <= 0}
+                    className="w-full min-h-[48px] rounded-full bg-[var(--accent-blue)] text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 shadow-sm"
+                  >
+                    {savedToast ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>{savedToast}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Confirmar abono</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </>
+              )}
+            </form>
+          );
+        })()}
 
         <div className="pt-2 border-t border-[var(--border-primary)]">
           <button

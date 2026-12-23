@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCop } from '@/domain/financialEngine';
 import { TrendingUp, Clock, CheckCircle2, Trash2 } from 'lucide-react';
 
 export function IncomeEntriesCard() {
   const { state, toggleIncomeEntryStatus, deleteIncomeEntry } = useFinance();
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const entries = state.incomeEntries || [];
 
   if (entries.length === 0) return null;
@@ -70,14 +71,36 @@ export function IncomeEntriesCard() {
                     +{formatCop(entry.amount)}
                   </span>
 
-                  <button
-                    type="button"
-                    aria-label="Eliminar ingreso"
-                    onClick={() => deleteIncomeEntry(entry.id)}
-                    className="text-[var(--text-tertiary)] hover:text-[var(--accent-rose)] p-1"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmId === entry.id ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteIncomeEntry(entry.id);
+                          setConfirmId(null);
+                        }}
+                        className="px-2 py-1 rounded-full text-[10px] font-semibold bg-[var(--accent-rose)] text-white"
+                      >
+                        ¿Borrar?
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmId(null)}
+                        className="px-2 py-1 rounded-full text-[10px] bg-[var(--surface-raised)] border border-[var(--border-primary)] text-[var(--text-secondary)]"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="Eliminar ingreso"
+                      onClick={() => setConfirmId(entry.id)}
+                      className="text-[var(--text-tertiary)] hover:text-[var(--accent-rose)] p-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             );

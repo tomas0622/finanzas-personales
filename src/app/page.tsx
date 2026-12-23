@@ -14,6 +14,8 @@ import { BiometricLockGate } from '@/components/wallet/BiometricLockGate';
 import { SavingsManagerCard } from '@/components/wallet/SavingsManagerCard';
 import { MerchantRulesCard } from '@/components/wallet/MerchantRulesCard';
 import { IncomeEntriesCard } from '@/components/wallet/IncomeEntriesCard';
+import { MovementsLedgerCard } from '@/components/wallet/MovementsLedgerCard';
+import { GlobalToast } from '@/components/mobile/GlobalToast';
 import { PocketTracker } from '@/components/revolut/PocketTracker';
 import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
@@ -119,6 +121,7 @@ function DashboardContent() {
         onOpenJsonGuide={() => setIsJsonGuideOpen(true)}
         onOpenHelpHub={() => setIsHelpHubOpen(true)}
       />
+      <GlobalToast />
 
       {/* Navegación Segmentada Escritorio */}
       <div className="hidden md:block bg-[var(--surface-base)] border-b border-[var(--border-primary)] sticky top-[72px] z-30 backdrop-blur-md">
@@ -210,6 +213,7 @@ function DashboardContent() {
             >
               <TodayOverview onGoToExpenses={() => handleSelectTab('gastos')} />
               <IncomeEntriesCard />
+              <MovementsLedgerCard />
             </motion.div>
           )}
 

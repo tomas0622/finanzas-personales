@@ -18,6 +18,7 @@ export function PocketTracker() {
   const [amt, setAmt] = useState('');
   const [isEditingGoal, setIsEditingGoal] = useState(false);
   const [goalInput, setGoalInput] = useState(state.targetMonthlyBuffer.toString());
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const handleSaveGoal = (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,14 +204,36 @@ export function PocketTracker() {
                 <span className={`font-mono font-semibold ${p.isReimbursable ? 'text-[var(--text-tertiary)] line-through' : 'text-[var(--text-primary)]'}`}>
                   -{formatCop(p.amount)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => deletePocketExpense(p.id)}
-                  title="Eliminar gasto"
-                  className="text-[var(--text-tertiary)] hover:text-[#E61E49] transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {confirmDeleteId === p.id ? (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deletePocketExpense(p.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="px-2 py-1 rounded-full text-[10px] font-semibold bg-[var(--accent-rose)] text-white"
+                    >
+                      ¿Borrar?
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2 py-1 rounded-full text-[10px] bg-[var(--surface-raised)] border border-[var(--border-primary)] text-[var(--text-secondary)]"
+                    >
+                      No
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(p.id)}
+                    title="Eliminar gasto"
+                    className="text-[var(--text-tertiary)] hover:text-[#E61E49] transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))

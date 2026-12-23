@@ -4,7 +4,6 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import {
   FinancialState,
   PaymentMethod,
-  PocketExpense,
   ExpenseCategory,
   SpecialExpenseDynamic,
   LoadedStatement,
@@ -12,6 +11,8 @@ import {
   CreditPurchase,
   DebtData,
   CustomDebtItem,
+  DebtPaymentRecord,
+  DebtPaymentSource,
   IncomeEntry,
   MerchantRule,
 } from '@/types/finance';
@@ -30,9 +31,18 @@ import {
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
+export interface ToastNotification {
+  id: number;
+  message: string;
+  type: 'success' | 'error' | 'info';
+}
+
 interface FinanceContextType {
   state: FinancialState;
   isLoaded: boolean;
+  toast: ToastNotification | null;
+  showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  dismissToast: () => void;
   syncToken: string;
   syncStatus: CloudSyncStatus;
   lastSyncedAt: string | null;
@@ -73,7 +83,8 @@ interface FinanceContextType {
   addCustomDebt: (debt: Omit<CustomDebtItem, 'id'>) => void;
   updateCustomDebt: (id: string, patch: Partial<CustomDebtItem>) => void;
   deleteCustomDebt: (id: string) => void;
-  applySavingsToDebt: (debtId: string, amount: number) => void;
+  applySavingsToDebt: (debtId: string, amount: number, source?: DebtPaymentSource) => void;
+  deleteDebtPayment: (paymentId: string) => void;
   toggleProvisionCreditFixedInFuture: () => void;
   rolloverNewMonth: () => void;
   startFromScratch: () => void;
@@ -140,6 +151,7 @@ function normalizeState(
         loadedStatements: raw.loadedStatements || [],
         debts: { ...ZERO_DEBTS, ...(raw.debts || {}) },
         customDebts: raw.customDebts,
+        debtPayments: raw.debtPayments || [],
         nuStatements: raw.nuStatements || [],
         nuCreditPurchases: raw.nuCreditPurchases || [],
         cards: raw.cards,
@@ -187,6 +199,23 @@ function normalizeState(
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<FinancialState>(INITIAL_FINANCIAL_STATE);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [toast, setToast] = useState<ToastNotification | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    const id = Date.now();
+    setToast({ id, message, type });
+    toastTimerRef.current = setTimeout(() => {
+      setToast((curr) => (curr?.id === id ? null : curr));
+    }, 3000);
+  }, []);
+
   const [syncToken, setSyncTokenState] = useState('');
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -492,8 +521,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           pocketExpenses: result.pocketExpenses,
         };
       });
+      showToast('Gasto registrado correctamente', 'success');
     },
-    []
+    [showToast]
   );
 
   const togglePocketReimbursable = useCallback((id: string) => {
@@ -505,16 +535,20 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const addIncomeEntry = useCallback((entry: Omit<IncomeEntry, 'id'>) => {
-    const newEntry: IncomeEntry = {
-      ...entry,
-      id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    };
-    setState((prev) => ({
-      ...prev,
-      incomeEntries: [newEntry, ...(prev.incomeEntries || [])],
-    }));
-  }, []);
+  const addIncomeEntry = useCallback(
+    (entry: Omit<IncomeEntry, 'id'>) => {
+      const newEntry: IncomeEntry = {
+        ...entry,
+        id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      };
+      setState((prev) => ({
+        ...prev,
+        incomeEntries: [newEntry, ...(prev.incomeEntries || [])],
+      }));
+      showToast(entry.status === 'RECEIVED' ? 'Ingreso sumado al mes' : 'Cuenta por cobrar registrada', 'success');
+    },
+    [showToast]
+  );
 
   const toggleIncomeEntryStatus = useCallback((id: string) => {
     setState((prev) => ({
@@ -525,44 +559,61 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const deleteIncomeEntry = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      incomeEntries: (prev.incomeEntries || []).filter((e) => e.id !== id),
-    }));
-  }, []);
+  const deleteIncomeEntry = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        incomeEntries: (prev.incomeEntries || []).filter((e) => e.id !== id),
+      }));
+      showToast('Ingreso eliminado', 'info');
+    },
+    [showToast]
+  );
 
-  const addMerchantRule = useCallback((rule: Omit<MerchantRule, 'id'>) => {
-    const newRule: MerchantRule = {
-      ...rule,
-      id: `rule-${Date.now()}`,
-    };
-    setState((prev) => ({
-      ...prev,
-      merchantRules: [...(prev.merchantRules || []), newRule],
-    }));
-  }, []);
+  const addMerchantRule = useCallback(
+    (rule: Omit<MerchantRule, 'id'>) => {
+      const newRule: MerchantRule = {
+        ...rule,
+        id: `rule-${Date.now()}`,
+      };
+      setState((prev) => ({
+        ...prev,
+        merchantRules: [...(prev.merchantRules || []), newRule],
+      }));
+      showToast(`Regla "${rule.keyword}" creada`, 'success');
+    },
+    [showToast]
+  );
 
-  const deleteMerchantRule = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      merchantRules: (prev.merchantRules || []).filter((r) => r.id !== id),
-    }));
-  }, []);
+  const deleteMerchantRule = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        merchantRules: (prev.merchantRules || []).filter((r) => r.id !== id),
+      }));
+      showToast('Regla eliminada', 'info');
+    },
+    [showToast]
+  );
 
   const uncheckAllFixedExpenses = useCallback(() => {
     setState((prev) => ({
       ...prev,
       fixedExpenses: prev.fixedExpenses.map((f) => ({ ...f, isPaid: false, spentAmount: 0 })),
     }));
-  }, []);
+    showToast('Todos los fijos quedaron pendientes', 'info');
+  }, [showToast]);
 
-  const deletePocketExpense = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      pocketExpenses: prev.pocketExpenses.filter((p) => p.id !== id),
-    }));
-  }, []);
+  const deletePocketExpense = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        pocketExpenses: prev.pocketExpenses.filter((p) => p.id !== id),
+      }));
+      showToast('Gasto eliminado', 'info');
+    },
+    [showToast]
+  );
 
   const addLoadedStatement = useCallback((statement: LoadedStatement) => {
     setState((prev) => ({
@@ -720,35 +771,136 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const applySavingsToDebt = useCallback((debtId: string, amount: number) => {
-    const cleanAmount = Math.max(0, Math.round(amount));
-    if (cleanAmount <= 0) return;
+  const applySavingsToDebt = useCallback(
+    (debtId: string, amount: number, source: DebtPaymentSource = 'SAVINGS') => {
+      const cleanAmount = Math.max(0, Math.round(amount));
+      if (cleanAmount <= 0) {
+        showToast('Ingresa un monto mayor a $0 para abonar', 'error');
+        return;
+      }
 
-    setState((prev) => {
-      // Solo usar ahorro adicional (savingsDic) o excedente libre del mes; nunca descontar savingsNov comprometido en Hoy
-      const availableDic = prev.incomes.savingsDic || 0;
-      const fromDic = Math.min(availableDic, cleanAmount);
-      const nextSavingsDic = Math.max(0, availableDic - fromDic);
+      const bogotaDate = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
 
-      const updatedDebts = getConsolidatedDebts(prev).map((d) => {
-        if (d.id !== debtId) return d;
+      setState((prev) => {
+        const consolidated = getConsolidatedDebts(prev);
+        const targetDebt = consolidated.find((d) => d.id === debtId);
+        if (!targetDebt) return prev;
+
+        const appliedAmount = Math.min(cleanAmount, Math.max(0, targetDebt.remainingBalance));
+        const finalAmount = appliedAmount > 0 ? appliedAmount : cleanAmount;
+
+        let nextSavingsDic = prev.incomes.savingsDic || 0;
+        let nextPocketExpenses = prev.pocketExpenses;
+        let linkedPocketId: string | undefined;
+
+        if (source === 'SAVINGS') {
+          const fromDic = Math.min(nextSavingsDic, finalAmount);
+          nextSavingsDic = Math.max(0, nextSavingsDic - fromDic);
+        } else if (source === 'POCKET') {
+          linkedPocketId = `pkt-abono-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+          nextPocketExpenses = [
+            {
+              id: linkedPocketId,
+              description: `Abono a ${targetDebt.name}`,
+              amount: finalAmount,
+              date: bogotaDate,
+              source: 'MANUAL',
+            },
+            ...prev.pocketExpenses,
+          ];
+        }
+
+        const updatedDebts = consolidated.map((d) => {
+          if (d.id !== debtId) return d;
+          return {
+            ...d,
+            remainingBalance: Math.max(0, d.remainingBalance - finalAmount),
+            extraPaymentThisMonth:
+              source === 'SURPLUS' ? (d.extraPaymentThisMonth || 0) + finalAmount : d.extraPaymentThisMonth,
+          };
+        });
+
+        const newPayment: DebtPaymentRecord = {
+          id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          debtId,
+          debtName: targetDebt.name,
+          amount: finalAmount,
+          source,
+          date: bogotaDate,
+          pocketExpenseId: linkedPocketId,
+        };
+
         return {
-          ...d,
-          remainingBalance: Math.max(0, d.remainingBalance - cleanAmount),
-          extraPaymentThisMonth: (d.extraPaymentThisMonth || 0) + cleanAmount,
+          ...prev,
+          incomes: {
+            ...prev.incomes,
+            savingsDic: nextSavingsDic,
+          },
+          pocketExpenses: nextPocketExpenses,
+          customDebts: updatedDebts,
+          debtPayments: [newPayment, ...(prev.debtPayments || [])],
         };
       });
 
-      return {
-        ...prev,
-        incomes: {
-          ...prev.incomes,
-          savingsDic: nextSavingsDic,
-        },
-        customDebts: updatedDebts,
-      };
-    });
-  }, []);
+      const sourceLabel =
+        source === 'SURPLUS'
+          ? 'Excedente libre'
+          : source === 'POCKET'
+          ? 'Bolsillo mensual'
+          : 'Ahorro trasladado';
+      showToast(`Abono registrado desde ${sourceLabel}`, 'success');
+    },
+    [showToast]
+  );
+
+  const deleteDebtPayment = useCallback(
+    (paymentId: string) => {
+      setState((prev) => {
+        const record = (prev.debtPayments || []).find((p) => p.id === paymentId);
+        if (!record) return prev;
+
+        const updatedDebts = getConsolidatedDebts(prev).map((d) => {
+          if (d.id !== record.debtId) return d;
+          return {
+            ...d,
+            remainingBalance: d.remainingBalance + record.amount,
+            extraPaymentThisMonth:
+              record.source === 'SURPLUS'
+                ? Math.max(0, (d.extraPaymentThisMonth || 0) - record.amount)
+                : d.extraPaymentThisMonth,
+          };
+        });
+
+        const nextSavingsDic =
+          record.source === 'SAVINGS'
+            ? (prev.incomes.savingsDic || 0) + record.amount
+            : prev.incomes.savingsDic || 0;
+
+        const nextPocketExpenses =
+          record.source === 'POCKET' && record.pocketExpenseId
+            ? prev.pocketExpenses.filter((p) => p.id !== record.pocketExpenseId)
+            : prev.pocketExpenses;
+
+        return {
+          ...prev,
+          incomes: {
+            ...prev.incomes,
+            savingsDic: nextSavingsDic,
+          },
+          pocketExpenses: nextPocketExpenses,
+          customDebts: updatedDebts,
+          debtPayments: (prev.debtPayments || []).filter((p) => p.id !== paymentId),
+        };
+      });
+      showToast('Abono revertido y saldo restaurado', 'info');
+    },
+    [showToast]
+  );
 
   const toggleProvisionCreditFixedInFuture = useCallback(() => {
     setState((prev) => ({
@@ -831,6 +983,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       value={{
         state,
         isLoaded,
+        toast,
+        showToast,
+        dismissToast,
         syncToken,
         syncStatus,
         lastSyncedAt,
@@ -867,6 +1022,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         updateCustomDebt,
         deleteCustomDebt,
         applySavingsToDebt,
+        deleteDebtPayment,
         toggleProvisionCreditFixedInFuture,
         rolloverNewMonth,
         startFromScratch,
