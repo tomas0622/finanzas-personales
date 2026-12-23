@@ -7,16 +7,31 @@ import { formatCop } from '@/domain/financialEngine';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { Landmark, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 
-export function AccountsOnboardingModal() {
+interface AccountsOnboardingModalProps {
+  forceOpen?: boolean;
+  onCloseForce?: () => void;
+}
+
+export function AccountsOnboardingModal({ forceOpen = false, onCloseForce }: AccountsOnboardingModalProps = {}) {
   const { state, completeAccountsOnboarding } = useFinance();
   const [dismissed, setDismissed] = useState(false);
 
-  const shouldOpen = Boolean(state.needsAccountsOnboarding && !state.isBlankStart && !dismissed);
+  const shouldOpen = forceOpen || Boolean(state.needsAccountsOnboarding && !state.isBlankStart && !dismissed);
 
-  const [drafts, setDrafts] = useState<Omit<LiquidAccount, 'id'>[]>([
-    { bankId: 'nu', name: 'Cuenta Nu (Cajitas)', type: 'SAVINGS', balance: 0, annualYieldEa: 9.25 },
-    { bankId: 'bancolombia', name: 'Bancolombia / Nómina', type: 'CHECKING', balance: 0 },
-  ]);
+  const [drafts, setDrafts] = useState<Omit<LiquidAccount, 'id'>[]>(() =>
+    state.accounts && state.accounts.length > 0
+      ? state.accounts.map((a) => ({
+          bankId: a.bankId,
+          name: a.name,
+          type: a.type,
+          balance: a.balance,
+          annualYieldEa: a.annualYieldEa,
+        }))
+      : [
+          { bankId: 'nu', name: 'Cuenta Nu (Cajitas)', type: 'SAVINGS', balance: 0, annualYieldEa: 9.25 },
+          { bankId: 'bancolombia', name: 'Bancolombia / Nómina', type: 'CHECKING', balance: 0 },
+        ]
+  );
 
   const totalLiquid = drafts.reduce((s, a) => s + (a.balance || 0), 0);
 
@@ -42,12 +57,16 @@ export function AccountsOnboardingModal() {
         : [{ id: `acc-${Date.now()}`, bankId: 'custom', name: 'Cuenta Principal', type: 'SAVINGS', balance: 0 }]
     );
     setDismissed(true);
+    onCloseForce?.();
   };
 
   return (
     <BottomSheet
       isOpen={shouldOpen}
-      onClose={() => setDismissed(true)}
+      onClose={() => {
+        setDismissed(true);
+        onCloseForce?.();
+      }}
       title="Configura tus cuentas reales"
       subtitle="Paso único (Opción B): dinos cuánta plata líquida tienes hoy en tus bancos para cuadrar tus Cajitas al peso."
       maxWidthClass="sm:max-w-lg"
@@ -137,7 +156,10 @@ export function AccountsOnboardingModal() {
         <div className="flex items-center gap-2 pt-1">
           <button
             type="button"
-            onClick={() => setDismissed(true)}
+            onClick={() => {
+              setDismissed(true);
+              onCloseForce?.();
+            }}
             className="min-h-[44px] px-4 rounded-full bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-xs text-[var(--text-secondary)]"
           >
             Configurar luego

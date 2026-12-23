@@ -30,6 +30,11 @@ import {
   deferUncoveredCreditTxV4,
   convertCredit1xToInstallmentsV4,
   payCreditCardFromReserveV4,
+  deleteCajitaV4,
+  revertLedgerTransactionV4,
+  recordExpenseCashV4,
+  recordExpenseCredit1xV4,
+  recordIncomeV4,
 } from '@/domain/cajitasEngine';
 import { applyInitialBankAccounts, migrateV3ToV4 } from '@/domain/stateMigrator';
 import {
@@ -98,6 +103,10 @@ interface FinanceContextType {
   completeAccountsOnboarding: (accounts: LiquidAccount[]) => void;
   transferBetweenCajitas: (fromId: string, toId: string, amount: number, description: string) => void;
   createCajita: (cajita: Omit<Cajita, 'id'>) => void;
+  deleteCajita: (cajitaId: string) => void;
+  revertTransactionV4: (txId: string) => void;
+  recordExpenseV4: (input: { amount: number; description: string; cajitaId: string; cardId?: string; accountId?: string }) => void;
+  recordIncomeV4Action: (input: { amount: number; description: string; accountId?: string; status: 'RECEIVED' | 'PENDING' }) => void;
   applyMonthFundingPlan: (allocations: { cajitaId: string; amount: number }[]) => void;
   coverUncoveredTx: (txId: string, fromBucketId: string) => void;
   deferUncoveredTx: (txId: string) => void;
@@ -1054,6 +1063,70 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const deleteCajita = useCallback(
+    (cajitaId: string) => {
+      setState((prev) => deleteCajitaV4(prev, cajitaId));
+      showToast('Cajita eliminada y saldo devuelto a Sin asignar', 'info');
+    },
+    [showToast]
+  );
+
+  const revertTransactionV4 = useCallback(
+    (txId: string) => {
+      setState((prev) => revertLedgerTransactionV4(prev, txId));
+      showToast('Movimiento revertido y saldos restaurados', 'info');
+    },
+    [showToast]
+  );
+
+  const recordExpenseV4 = useCallback(
+    (input: { amount: number; description: string; cajitaId: string; cardId?: string; accountId?: string }) => {
+      const today = bogotaToday();
+      setState((prev) =>
+        input.cardId
+          ? recordExpenseCredit1xV4(prev, {
+              amount: input.amount,
+              description: input.description,
+              date: today,
+              cardId: input.cardId,
+              cajitaId: input.cajitaId,
+              source: 'MANUAL',
+            })
+          : recordExpenseCashV4(prev, {
+              amount: input.amount,
+              description: input.description,
+              date: today,
+              accountId: input.accountId,
+              cajitaId: input.cajitaId,
+              source: 'MANUAL',
+            })
+      );
+      showToast(
+        input.cardId ? 'Compra a 1 cuota registrada y apartada en Reserva' : 'Gasto descontado de Cajita y Cuenta',
+        'success'
+      );
+    },
+    [showToast]
+  );
+
+  const recordIncomeV4Action = useCallback(
+    (input: { amount: number; description: string; accountId?: string; status: 'RECEIVED' | 'PENDING' }) => {
+      const today = bogotaToday();
+      setState((prev) =>
+        recordIncomeV4(prev, {
+          amount: input.amount,
+          description: input.description,
+          date: today,
+          accountId: input.accountId,
+          status: input.status,
+          source: 'MANUAL',
+        })
+      );
+      showToast(input.status === 'RECEIVED' ? 'Ingreso sumado a tu cuenta y Sin asignar' : 'Cuenta por cobrar guardada', 'success');
+    },
+    [showToast]
+  );
+
   const applyMonthFundingPlan = useCallback(
     (allocations: { cajitaId: string; amount: number }[]) => {
       setState((prev) => {
@@ -1164,6 +1237,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         completeAccountsOnboarding,
         transferBetweenCajitas,
         createCajita,
+        deleteCajita,
+        revertTransactionV4,
+        recordExpenseV4,
+        recordIncomeV4Action,
         applyMonthFundingPlan,
         coverUncoveredTx,
         deferUncoveredTx,

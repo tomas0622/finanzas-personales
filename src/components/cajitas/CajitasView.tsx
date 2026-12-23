@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   ShieldCheck,
   X,
+  Trash2,
 } from 'lucide-react';
 
 type FilterGroup = 'ALL' | 'FIXED' | 'POCKET_EVENT' | 'GOALS' | 'RESERVES';
@@ -22,6 +23,7 @@ export function CajitasView() {
     state,
     transferBetweenCajitas,
     createCajita,
+    deleteCajita,
     applyMonthFundingPlan,
     coverUncoveredTx,
     deferUncoveredTx,
@@ -62,6 +64,7 @@ export function CajitasView() {
   const [convertingTxId, setConvertingTxId] = useState<string | null>(null);
   const [convertInst, setConvertInst] = useState('3');
   const [convertRate, setConvertRate] = useState('2.1');
+  const [confirmDeleteCajitaId, setConfirmDeleteCajitaId] = useState<string | null>(null);
 
   const filteredCajitas = cajitas.filter((c) => {
     if (!c.isActive) return false;
@@ -440,7 +443,39 @@ export function CajitasView() {
                   </span>
                   <h4 className="text-sm font-semibold text-[var(--text-primary)] truncate">{c.name}</h4>
                 </div>
-                <Box className={`w-4 h-4 shrink-0 ${isNegative ? 'text-[var(--accent-rose)]' : 'text-[var(--accent-blue)]'}`} />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Box className={`w-4 h-4 ${isNegative ? 'text-[var(--accent-rose)]' : 'text-[var(--accent-blue)]'}`} />
+                  {confirmDeleteCajitaId === c.id ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteCajita(c.id);
+                          setConfirmDeleteCajitaId(null);
+                        }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--accent-rose)] text-white"
+                      >
+                        ¿Borrar?
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteCajitaId(null)}
+                        className="px-2 py-0.5 rounded-full text-[10px] bg-[var(--surface-sunken)] border border-[var(--border-primary)] text-[var(--text-secondary)]"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Eliminar cajita ${c.name}`}
+                      onClick={() => setConfirmDeleteCajitaId(c.id)}
+                      className="p-1 rounded-full text-[var(--text-tertiary)] hover:text-[var(--accent-rose)]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div>

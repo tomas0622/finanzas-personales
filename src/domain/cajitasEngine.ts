@@ -668,3 +668,94 @@ export function computeNetWorthV4(state: FinancialState): {
     netWorth: liquidAssets + personalAssetsValue - totalLiabilities,
   };
 }
+
+/**
+ * Deletes a Cajita and returns its balance to `unassignedBalance`
+ * so Σ accounts === unassigned + Σ cajitas stays exact.
+ */
+export function deleteCajitaV4(state: FinancialState, cajitaId: string): FinancialState {
+  const target = (state.cajitas || []).find((c) => c.id === cajitaId);
+  if (!target) return state;
+
+  return {
+    ...state,
+    unassignedBalance: (state.unassignedBalance || 0) + (target.balance || 0),
+    cajitas: (state.cajitas || []).filter((c) => c.id !== cajitaId),
+  };
+}
+
+/**
+ * Reverts a v4 LedgerTransaction (INCOME, EXPENSE_CASH, EXPENSE_CREDIT_1X, TRANSFER, DEBT_PAYMENT)
+ * keeping Σ accounts === unassigned + Σ cajitas exact.
+ */
+export function revertLedgerTransactionV4(state: FinancialState, txId: string): FinancialState {
+  const tx = (state.transactions || []).find((t) => t.id === txId);
+  if (!tx || tx.isReverted) return state;
+
+  let nextAccounts = [...(state.accounts || [])];
+  let nextUnassigned = state.unassignedBalance || 0;
+  let nextCajitas = [...(state.cajitas || [])];
+  let nextCards = getConsolidatedCards(state);
+  let nextDebts = getConsolidatedDebts(state);
+
+  if (tx.kind === 'INCOME') {
+    if (tx.status === 'RECEIVED') {
+      nextAccounts = nextAccounts.map((a) =>
+        a.id === tx.accountId ? { ...a, balance: a.balance - tx.amount } : a
+      );
+      nextUnassigned -= tx.amount;
+    }
+  } else if (tx.kind === 'EXPENSE_CASH') {
+    nextAccounts = nextAccounts.map((a) =>
+      a.id === tx.accountId ? { ...a, balance: a.balance + tx.amount } : a
+    );
+    nextCajitas = nextCajitas.map((c) =>
+      c.id === tx.fromCajitaId
+        ? { ...c, balance: c.balance + tx.amount, spentThisMonth: Math.max(0, (c.spentThisMonth || 0) - tx.amount) }
+        : c
+    );
+  } else if (tx.kind === 'EXPENSE_CREDIT_1X') {
+    const covered = tx.coveredToReserveAmount || 0;
+    nextCajitas = nextCajitas.map((c) => {
+      if (c.id === tx.toCajitaId) return { ...c, balance: c.balance - covered };
+      if (c.id === tx.fromCajitaId) {
+        return { ...c, balance: c.balance + covered, spentThisMonth: Math.max(0, (c.spentThisMonth || 0) - tx.amount) };
+      }
+      return c;
+    });
+    nextCards = nextCards.map((card) => {
+      if (card.id !== tx.cardId) return card;
+      const idx = tx.statementTarget === 'CURRENT' ? 0 : 1;
+      const stmts = [...(card.statements || [])];
+      if (stmts[idx]) {
+        stmts[idx] = { ...stmts[idx], minimumPayment: Math.max(0, stmts[idx].minimumPayment - tx.amount) };
+      }
+      return { ...card, totalDebt: Math.max(0, card.totalDebt - tx.amount), statements: stmts };
+    });
+  } else if (tx.kind === 'TRANSFER') {
+    if (tx.fromCajitaId === 'UNASSIGNED') nextUnassigned += tx.amount;
+    else nextCajitas = nextCajitas.map((c) => (c.id === tx.fromCajitaId ? { ...c, balance: c.balance + tx.amount } : c));
+
+    if (tx.toCajitaId === 'UNASSIGNED') nextUnassigned -= tx.amount;
+    else nextCajitas = nextCajitas.map((c) => (c.id === tx.toCajitaId ? { ...c, balance: c.balance - tx.amount } : c));
+  } else if (tx.kind === 'DEBT_PAYMENT') {
+    nextAccounts = nextAccounts.map((a) =>
+      a.id === tx.accountId ? { ...a, balance: a.balance + tx.amount } : a
+    );
+    if (tx.fromCajitaId === 'UNASSIGNED') nextUnassigned += tx.amount;
+    else nextCajitas = nextCajitas.map((c) => (c.id === tx.fromCajitaId ? { ...c, balance: c.balance + tx.amount } : c));
+    nextDebts = nextDebts.map((d) =>
+      d.id === tx.debtId ? { ...d, remainingBalance: d.remainingBalance + tx.amount } : d
+    );
+  }
+
+  return {
+    ...state,
+    accounts: nextAccounts,
+    unassignedBalance: nextUnassigned,
+    cajitas: nextCajitas,
+    cards: nextCards,
+    customDebts: nextDebts,
+    transactions: (state.transactions || []).filter((t) => t.id !== txId),
+  };
+}

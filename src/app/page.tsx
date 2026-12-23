@@ -4,25 +4,20 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FinanceProvider, useFinance } from '@/context/FinanceContext';
 import { Header } from '@/components/revolut/Header';
-import { TodayOverview } from '@/components/wallet/TodayOverview';
 import { BankWalletCarousel } from '@/components/wallet/BankWalletCarousel';
 import { DebtFutureSummary } from '@/components/wallet/DebtFutureSummary';
 import { GettingStartedGuideSheet } from '@/components/wallet/GettingStartedGuideSheet';
 import { FinanceEditorSheet } from '@/components/wallet/FinanceEditorSheet';
 import { HelpHubSheet } from '@/components/wallet/HelpHubSheet';
 import { BiometricLockGate } from '@/components/wallet/BiometricLockGate';
-import { SavingsManagerCard } from '@/components/wallet/SavingsManagerCard';
 import { MerchantRulesCard } from '@/components/wallet/MerchantRulesCard';
-import { IncomeEntriesCard } from '@/components/wallet/IncomeEntriesCard';
-import { MovementsLedgerCard } from '@/components/wallet/MovementsLedgerCard';
 import { GlobalToast } from '@/components/mobile/GlobalToast';
-import { AccountsOnboardingModal } from '@/components/cajitas/AccountsOnboardingModal';
-import { CajitasView } from '@/components/cajitas/CajitasView';
-import { PocketTracker } from '@/components/revolut/PocketTracker';
-import { NextMonthRadar } from '@/components/revolut/NextMonthRadar';
 import { SimuladorGastos } from '@/components/revolut/SimuladorGastos';
 import { NuCardSection } from '@/components/revolut/NuCardSection';
-import { FixedExpensesTable } from '@/components/revolut/FixedExpensesTable';
+import { AccountsOnboardingModal } from '@/components/cajitas/AccountsOnboardingModal';
+import { CajitasView } from '@/components/cajitas/CajitasView';
+import { InicioV4 } from '@/components/cajitas/InicioV4';
+import { LedgerV4 } from '@/components/cajitas/LedgerV4';
 import { GeminiExportModal } from '@/components/revolut/GeminiExportModal';
 import { IPhoneShortcutsModal } from '@/components/revolut/IPhoneShortcutsModal';
 import { JsonGuideModal } from '@/components/revolut/JsonGuideModal';
@@ -38,20 +33,18 @@ import {
   FileJson,
   X,
   Home,
-  Receipt,
+  Box,
   CreditCard,
-  TrendingUp,
+  History,
   Plus,
-  Layers,
-  ChevronRight,
   BookOpen,
 } from 'lucide-react';
 
 const TABS: { id: MobileTabId; label: string; icon: React.ReactNode }[] = [
-  { id: 'hoy', label: 'Hoy', icon: <Home className="w-4 h-4" /> },
-  { id: 'gastos', label: 'Gastos', icon: <Receipt className="w-4 h-4" /> },
+  { id: 'hoy', label: 'Inicio', icon: <Home className="w-4 h-4" /> },
+  { id: 'cajitas', label: 'Cajitas', icon: <Box className="w-4 h-4" /> },
   { id: 'tarjeta', label: 'Tarjetas', icon: <CreditCard className="w-4 h-4" /> },
-  { id: 'futuro', label: 'Futuro', icon: <TrendingUp className="w-4 h-4" /> },
+  { id: 'movimientos', label: 'Historial', icon: <History className="w-4 h-4" /> },
 ];
 
 function DashboardContent() {
@@ -63,8 +56,7 @@ function DashboardContent() {
   const [isGettingStartedOpen, setIsGettingStartedOpen] = useState(false);
   const [isIncomesEditorOpen, setIsIncomesEditorOpen] = useState(false);
   const [isHelpHubOpen, setIsHelpHubOpen] = useState(false);
-  const [expenseViewMode, setExpenseViewMode] = useState<'ALL' | 'MONTH' | 'FIXED'>('ALL');
-  const [hoySubView, setHoySubView] = useState<'RESUMEN' | 'CAJITAS'>('RESUMEN');
+  const [tarjetaSubView, setTarjetaSubView] = useState<'CARDS' | 'DEBTS_SIM'>('CARDS');
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<MobileTabId>('hoy');
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
@@ -214,102 +206,25 @@ function DashboardContent() {
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-4">
-                <div className="inline-flex p-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)]">
-                  <button
-                    type="button"
-                    onClick={() => setHoySubView('RESUMEN')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                      hoySubView === 'RESUMEN'
-                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
-                        : 'text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    Resumen Hoy
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHoySubView('CAJITAS')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                      hoySubView === 'CAJITAS'
-                        ? 'bg-[var(--accent-blue)] text-white'
-                        : 'text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    Mis Cajitas ({(state.cajitas || []).filter((c) => c.isActive).length})
-                  </button>
-                </div>
-              </div>
-
-              {hoySubView === 'CAJITAS' ? (
-                <CajitasView />
-              ) : (
-                <>
-                  <TodayOverview onGoToExpenses={() => handleSelectTab('gastos')} />
-                  <IncomeEntriesCard />
-                  <MovementsLedgerCard />
-                </>
-              )}
+              <InicioV4
+                onGoToCajitas={() => handleSelectTab('cajitas')}
+                onGoToCards={() => handleSelectTab('tarjeta')}
+                onGoToMovements={() => handleSelectTab('movimientos')}
+              />
               <AccountsOnboardingModal />
             </motion.div>
           )}
 
-          {activeTab === 'gastos' && (
+          {activeTab === 'cajitas' && (
             <motion.div
-              key="view-gastos"
+              key="view-cajitas"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              {/* Explicación clara: Gastos de este mes vs. Gastos Fijos */}
-              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setExpenseViewMode(expenseViewMode === 'MONTH' ? 'ALL' : 'MONTH')}
-                    className={`text-left p-4 rounded-2xl border transition-all ${
-                      expenseViewMode === 'MONTH'
-                        ? 'bg-[var(--accent-teal-soft)] border-[var(--accent-teal)]'
-                        : 'bg-[var(--surface-raised)] border-[var(--border-primary)] hover:border-[var(--border-active)]'
-                    }`}
-                  >
-                    <span className="text-xs font-bold text-[var(--text-primary)] block">
-                      1. Gastos de este mes (Bolsillo diario)
-                    </span>
-                    <span className="text-[11px] text-[var(--text-secondary)] block mt-0.5 leading-relaxed">
-                      Compras sueltas de hoy (almuerzo, café, Uber, salidas). Se descuentan solo de tu meta libre de este mes.
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setExpenseViewMode(expenseViewMode === 'FIXED' ? 'ALL' : 'FIXED')}
-                    className={`text-left p-4 rounded-2xl border transition-all ${
-                      expenseViewMode === 'FIXED'
-                        ? 'bg-[var(--accent-blue-soft)] border-[var(--accent-blue)]'
-                        : 'bg-[var(--surface-raised)] border-[var(--border-primary)] hover:border-[var(--border-active)]'
-                    }`}
-                  >
-                    <span className="text-xs font-bold text-[var(--text-primary)] block">
-                      2. Gastos Fijos (Todos los meses)
-                    </span>
-                    <span className="text-[11px] text-[var(--text-secondary)] block mt-0.5 leading-relaxed">
-                      Pagos fijos que se repiten cada mes (arriendo, servicios, celular, suscripciones). Reducen tu base mensual.
-                    </span>
-                  </button>
-                </div>
-
-                {(expenseViewMode === 'ALL' || expenseViewMode === 'MONTH') && <PocketTracker />}
-              </div>
-
-              {(expenseViewMode === 'ALL' || expenseViewMode === 'FIXED') && (
-                <>
-                  <FixedExpensesTable />
-                  <MerchantRulesCard />
-                </>
-              )}
+              <CajitasView />
             </motion.div>
           )}
 
@@ -322,52 +237,62 @@ function DashboardContent() {
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col"
             >
-              {/* Bloque 1: Wallet Multi-Banco */}
-              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-4">
-                <BankWalletCarousel />
+              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-5">
+                <div className="inline-flex p-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border-primary)]">
+                  <button
+                    type="button"
+                    onClick={() => setTarjetaSubView('CARDS')}
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      tarjetaSubView === 'CARDS'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Mis Tarjetas y Cuotas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTarjetaSubView('DEBTS_SIM')}
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      tarjetaSubView === 'DEBTS_SIM'
+                        ? 'bg-[var(--accent-blue)] text-white'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Deudas y Simulador
+                  </button>
+                </div>
               </div>
 
-              {/* Bloque 2: Simulador de Compras en Cuotas */}
-              <SimuladorGastos />
-
-              {/* Detalle de Extractos y Diferidos bajo demanda (Progressive Disclosure) */}
-              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 py-6">
-                <button
-                  type="button"
-                  onClick={() => setIsCardDetailsOpen(true)}
-                  style={{ boxShadow: 'var(--card-shadow)' }}
-                  className="w-full min-h-[54px] px-5 rounded-[20px] bg-[var(--surface-raised)] border border-[var(--border-primary)] hover:border-[var(--border-active)] text-xs sm:text-sm font-semibold text-[var(--text-primary)] flex items-center justify-between active:scale-[0.99] transition-all"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Layers className="w-4 h-4 text-[var(--accent-blue)]" />
-                    <span>Ver desglose completo de extractos y compras diferidas</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />
-                </button>
-              </div>
+              {tarjetaSubView === 'CARDS' ? (
+                <>
+                  <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pt-5 pb-2">
+                    <BankWalletCarousel />
+                  </div>
+                  <NuCardSection />
+                </>
+              ) : (
+                <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+                  <DebtFutureSummary />
+                  <SimuladorGastos />
+                </div>
+              )}
             </motion.div>
           )}
 
-          {activeTab === 'futuro' && (
+          {activeTab === 'movimientos' && (
             <motion.div
-              key="view-futuro"
+              key="view-movimientos"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6"
+              className="flex flex-col space-y-4"
             >
-              {/* Bloque 1: Proyección Mes Siguiente + Ahorro */}
-              <NextMonthRadar />
+              <LedgerV4 />
+              <MerchantRulesCard />
 
-              {/* Bloque 2: Gestor de Ahorros y Abono Directo a Deudas */}
-              <SavingsManagerCard />
-
-              {/* Bloque 3: Ruta a Deuda $0 (con Sheets bajo demanda para cronograma y PDF) */}
-              <DebtFutureSummary />
-
-              {/* Accesos Rápidos de Utilidad */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+              <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 pb-6 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setIsGettingStartedOpen(true)}
@@ -467,9 +392,9 @@ function DashboardContent() {
         isOpen={isGettingStartedOpen}
         onClose={() => setIsGettingStartedOpen(false)}
         onOpenIncomesEditor={() => setIsIncomesEditorOpen(true)}
-        onGoToExpenses={() => handleSelectTab('gastos')}
-        onGoToCards={() => handleSelectTab('tarjeta')}
-        onGoToFuture={() => handleSelectTab('futuro')}
+        onGoToExpenses={() => handleSelectTab('cajitas')}
+        onGoToCards={() => { setTarjetaSubView('CARDS'); handleSelectTab('tarjeta'); }}
+        onGoToFuture={() => { setTarjetaSubView('DEBTS_SIM'); handleSelectTab('tarjeta'); }}
         onOpenJsonGuide={() => setIsJsonGuideOpen(true)}
       />
 
